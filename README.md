@@ -82,6 +82,7 @@ npx eve dev                # run the agent locally
 | `claude-sonnet-4.6` | `vercel-ai-gateway/claude-code` | `anthropic/claude-sonnet-4.6` |
 | `claude-sonnet-5` | `vercel-ai-gateway/claude-code` | `anthropic/claude-sonnet-5` |
 | `claude-sonnet-5.5` | `vercel-ai-gateway/claude-code` | `anthropic/claude-sonnet-5.5` |
+| `beam` | `vercel-ai-gateway/opencode` | `vercel/reflection/beam` |
 | `cursor-composer-2.0` | `cursor` | `composer-2` |
 | `cursor-composer-2.5` | `cursor` | `composer-2.5` |
 | `deepseek-v4-pro` | `vercel-ai-gateway/opencode` | `vercel/deepseek/deepseek-v4-pro-0813` |
