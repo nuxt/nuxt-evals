@@ -2,7 +2,7 @@
   "name": "nuxt-evals",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.34.9",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "eval": "agent-eval run",
     "eval:smoke": "agent-eval run --smoke",
