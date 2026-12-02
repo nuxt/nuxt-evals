@@ -91,6 +91,7 @@ npx eve dev                # run the agent locally
 | `gemini-4-carbon` | `vercel-ai-gateway/opencode` | `vercel/google/gemini-4-carbon` |
 | `gemini-4-neon` | `vercel-ai-gateway/opencode` | `vercel/google/gemini-4-neon` |
 | `glm-5.3` | `vercel-ai-gateway/opencode` | `vercel/zai/glm-5.3` |
+| `glm-5.4` | `vercel-ai-gateway/opencode` | `vercel/zai/glm-5.4` |
 | `gpt-5.3-codex-xhigh` | `vercel-ai-gateway/codex` | `openai/gpt-5.3-codex?reasoningEffort=xhigh` |
 | `gpt-5.4-xhigh` | `vercel-ai-gateway/codex` | `openai/gpt-5.4?reasoningEffort=xhigh` |
 | `gpt-5.5-pro` | `vercel-ai-gateway/codex` | `openai/gpt-5.5-pro` |
