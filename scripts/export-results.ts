@@ -121,6 +121,7 @@ const MODEL_NAMES: Record<string, string> = {
   'gemini-4-carbon': 'Gemini 4 Carbon',
   'gemini-4-neon': 'Gemini 4 Neon',
   'glm-5.3': 'GLM 5.3',
+  'glm-5.4': 'GLM 5.4',
   'gpt-5.3-codex-xhigh': 'GPT 5.3 Codex (xhigh)',
   'gpt-5.4-xhigh': 'GPT 5.4 (xhigh)',
   'gpt-5.5-pro': 'GPT 5.5 Pro',

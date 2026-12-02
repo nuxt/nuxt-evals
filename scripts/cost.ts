@@ -70,6 +70,7 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'gemini-4-neon': { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 0 },
   // Catalog rate; not yet checked against usage.cost (Fireworks is the only allowlisted host).
   'glm-5.3': { input: 1.4, output: 4.4, cacheRead: 0.14, cacheWrite: 0 },
+  'glm-5.4': { input: 1.4, output: 4.4, cacheRead: 0.14, cacheWrite: 0 },
   'gpt-5.3-codex-xhigh': { input: 1.75, output: 14, cacheRead: 0.175, cacheWrite: 0 },
   'gpt-5.4-xhigh': { input: 2.5, output: 15, cacheRead: 0.25, cacheWrite: 0 },
   'gpt-5.5-pro': { input: 30, output: 180, cacheRead: 0, cacheWrite: 0 }, // never caches; cacheRead moot
