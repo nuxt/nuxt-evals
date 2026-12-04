@@ -24,7 +24,7 @@
   "dependencies": {
     "@vercel/agent-eval": "^3.0.0",
     "@vercel/connect": "^2.9.6",
-    "@vercel/oidc": "^4.0.9",
+    "@vercel/oidc": "^5.0.1",
     "ai": "^7.0.184",
     "eve": "^1.6.0",
     "zod": "^4.6.7"
