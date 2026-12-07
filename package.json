@@ -2,7 +2,7 @@
   "name": "nuxt-evals",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "eval": "agent-eval run",
     "eval:smoke": "agent-eval run --smoke",
@@ -23,10 +23,10 @@
   },
   "dependencies": {
     "@vercel/agent-eval": "^3.0.0",
-    "@vercel/connect": "^2.9.6",
+    "@vercel/connect": "^2.9.8",
     "@vercel/oidc": "^4.0.9",
-    "ai": "^7.0.184",
-    "eve": "^1.6.0",
+    "ai": "^7.1.1",
+    "eve": "^1.9.0",
     "zod": "^4.6.7"
   }
 }
