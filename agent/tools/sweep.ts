@@ -31,7 +31,7 @@ interface Prepared {
 }
 
 export default defineWorkflowTool({
-  description: 'Run the paid evals for a registration pull request, or for every tier-1 model with evals left, then export and commit the results locally. Only call it for a box the maintainer checked on the Evals Dashboard. It takes an hour or more. Afterwards, push the commit it reports and reply with its board.',
+  description: 'Run the paid evals for a registration pull request, or for every tier-1 model with evals left, then export and commit the results locally. Only call it for a box the maintainer checked on the Evals Dashboard. It takes an hour or more. Afterwards, push the commit it reports and reply with its board. For a pull request, `ready` says whether its models now have a result for every eval.',
   inputSchema: z.object({
     pullRequest: z.number().int().positive().optional().describe('The registration pull request to sweep. Omit to sweep what tier 1 is missing.'),
     experiments: z.array(experimentName).max(20).optional().describe('Limit a tier-1 sweep to these experiments.'),
@@ -74,7 +74,9 @@ export default defineWorkflowTool({
 
     if (input.smoke) return { ran: true, smoke: true, passes, skipped: prepared.skipped };
     const finished = await finish(ctx, prepared);
-    return { ran: true, ...finished, passes: passes.map(({ tail, ...pass }) => pass), incomplete, skipped: prepared.skipped };
+    // A registration is ready for review once every model it adds has a result for every eval.
+    const ready = prepared.pullRequest ? prepared.names.every((name) => !incomplete[name]) : null;
+    return { ran: true, ...finished, passes: passes.map(({ tail, ...pass }) => pass), incomplete, ready, skipped: prepared.skipped };
   },
 });
 

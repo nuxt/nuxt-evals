@@ -50,7 +50,7 @@ An agent in `agent/`, built with [eve](https://eve.dev) and deployed on Vercel, 
 
 | Schedule | What it does |
 |----------|--------------|
-| `dashboard`, daily | Keeps the **Evals Dashboard** issue current: tier-1 evals left to run after an eval change, and open registration pull requests |
+| `dashboard`, daily | Keeps the **Evals Dashboard** issue current: tier-1 evals left to run after an eval change, and open registration pull requests, which stay drafts until a sweep gives their model a result for every eval |
 | `model-watch`, daily | Reads the AI Gateway catalog, probes new flagship models against the team's provider allowlist, and opens a pull request that registers one, following [AGENTS.md](AGENTS.md#adding-a-new-experiment-model) |
 | `publish-results`, daily | Opens or updates a pull request on nuxt/nuxt.com when `agent-results.json` on `main` differs from the published file |
 
