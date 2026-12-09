@@ -587,6 +587,13 @@ async function main(): Promise<void> {
     );
   }
 
+  // An export with nothing new keeps the previous timestamp, so the file only
+  // changes when a result does and two result commits don't conflict on it.
+  const previous = await readFile(outputPath, 'utf-8').then((raw) => JSON.parse(raw) as ExportedData).catch(() => null);
+  const withoutTime = (data: ExportedData) => JSON.stringify({ ...data, metadata: { ...data.metadata, exportedAt: null } });
+  if (previous?.metadata?.exportedAt && withoutTime(previous) === withoutTime(exportedData)) {
+    exportedData.metadata.exportedAt = previous.metadata.exportedAt;
+  }
   await writeFile(outputPath, JSON.stringify(exportedData, null, 2));
 
   console.log('\n' + '-'.repeat(60));
