@@ -117,7 +117,7 @@ async function main() {
     return;
   }
   if (result.drift.length === 0) {
-    console.log('Every price matches the AI Gateway catalog.');
+    console.log('No price differs from the AI Gateway catalog, apart from the differences billing confirmed in CATALOG_MISMATCHES.');
   } else {
     console.log([
       '| Experiment | Catalog model | Ours | Catalog |',

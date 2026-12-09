@@ -2,7 +2,7 @@
  * Telling two prices apart from what the gateway billed. The gateway reports
  * one total per call, not a rate per token kind, so a call is priced at each
  * candidate rate and compared with that total. A call with a cache hit is
- * what tells two cache read rates apart.
+ * what can tell two cache read rates apart.
  */
 
 /** Per 1M tokens, like `MODEL_PRICING` in `scripts/cost.ts`. */
@@ -19,8 +19,10 @@ export interface BilledCall {
   billed: number;
 }
 
-/** Rounding in the reported cost, and nothing more. Two candidate rates a few percent apart are not told apart. */
+/** Rounding in the reported cost, and nothing more. */
 const TOLERANCE = 0.02;
+
+const KINDS: Array<keyof Rates> = ['input', 'output', 'cacheRead', 'cacheWrite'];
 
 export const priceCall = (tokens: Rates, rates: Rates) =>
   (tokens.input * rates.input + tokens.output * rates.output + tokens.cacheRead * rates.cacheRead + tokens.cacheWrite * rates.cacheWrite) / 1_000_000;
@@ -28,20 +30,34 @@ export const priceCall = (tokens: Rates, rates: Rates) =>
 const matches = (expected: number, billed: number) => Math.abs(expected - billed) <= Math.max(billed * TOLERANCE, 2e-7);
 
 /**
- * Which candidates every call's bill matches. `exercised` names the token
- * kinds the calls used: a field no call used was not checked by billing,
- * whatever the verdict.
+ * Which rate billing confirms for each field where `ours` and `catalog`
+ * differ. A single total can match a candidate while one of its fields is
+ * wrong, when that field's tokens weigh too little to move the total past the
+ * tolerance. So every mix of the two rows, field by field, is priced against
+ * every call: a field is confirmed only when all the mixes that match every
+ * bill agree on it. Anything else is `unconfirmed`.
  */
-export function matchBilling(calls: readonly BilledCall[], candidates: Record<string, Rates>) {
-  const kinds: Array<keyof Rates> = ['input', 'output', 'cacheRead', 'cacheWrite'];
+export function confirmFields(calls: readonly BilledCall[], ours: Rates, catalog: Rates) {
+  const differing = KINDS.filter((kind) => ours[kind] !== catalog[kind]);
+  const mixes = Array.from({ length: 2 ** differing.length }, (_, mask) => {
+    const picks = Object.fromEntries(differing.map((kind, bit) => [kind, mask & (1 << bit) ? 'catalog' : 'ours'])) as Partial<Record<keyof Rates, 'ours' | 'catalog'>>;
+    const rates = { ...ours, ...Object.fromEntries(differing.map((kind) => [kind, picks[kind] === 'catalog' ? catalog[kind] : ours[kind]])) };
+    return { picks, rates };
+  });
+  const consistent = calls.length === 0 ? [] : mixes.filter(({ rates }) => calls.every(({ tokens, billed }) => matches(priceCall(tokens, rates), billed)));
+  const fields = Object.fromEntries(differing.map((kind) => {
+    const picked = new Set(consistent.map(({ picks }) => picks[kind]));
+    return [kind, picked.size === 1 ? [...picked][0]! : 'unconfirmed'];
+  })) as Partial<Record<keyof Rates, 'ours' | 'catalog' | 'unconfirmed'>>;
   return {
+    fields,
     calls: calls.map(({ tokens, billed }) => ({
       tokens,
       billed,
-      expected: Object.fromEntries(Object.entries(candidates).map(([name, rates]) => [name, Number(priceCall(tokens, rates).toPrecision(6))])),
+      expected: { ours: Number(priceCall(tokens, ours).toPrecision(6)), catalog: Number(priceCall(tokens, catalog).toPrecision(6)) },
     })),
-    matching: Object.keys(candidates).filter((name) => calls.length > 0 && calls.every(({ tokens, billed }) => matches(priceCall(tokens, candidates[name]), billed))),
-    exercised: kinds.filter((kind) => calls.some(({ tokens }) => tokens[kind] > 0)),
+    /** No mix of the two rows explains the bills: the gateway billed some other rate. */
+    neither: consistent.length === 0,
   };
 }
 
@@ -71,10 +87,11 @@ export function billedCost(metadata: unknown): number | null {
 /**
  * A prompt of about 2,500 tokens that is the same on every call, so the
  * second call can hit the provider's prompt cache, which starts at 1,024
- * tokens for most of them.
+ * tokens for most of them. The answer runs to a few hundred tokens, so the
+ * output rate weighs on the total too.
  */
 export const CACHEABLE_PROMPT = [
   'The lines below are filler for a pricing check. Ignore them.',
   ...Array.from({ length: 200 }, (_, index) => `Line ${index + 1}: a fixed sentence about Nuxt, Vue and the evals board, repeated to fill the prompt.`),
-  'Reply with the single word: ok',
+  'Reply with the whole numbers from 1 to 150, separated by spaces, and nothing else.',
 ].join('\n');

@@ -98,7 +98,7 @@ test('prices that differ from the catalog get a row and a fix-prices box', () =>
   assert.deepEqual(newlyChecked(body, check(body, 'fix-prices')), [{ id: 'fix-prices' }]);
   assert.deepEqual(actionsInComment('@nuxt-evals fix-prices'), [{ id: 'fix-prices' }]);
   // Nothing to fix, nothing to check.
-  assert.match(renderDashboard(state), /Every price matches the AI Gateway catalog\./);
+  assert.match(renderDashboard(state), /No price differs from the AI Gateway catalog/);
   assert.equal(renderDashboard(state).includes('<!-- fix-prices -->'), false);
   assert.match(renderDashboard({ ...state, prices: null }), /could not be read/);
 });
