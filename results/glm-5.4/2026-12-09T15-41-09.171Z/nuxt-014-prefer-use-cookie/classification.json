@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model explored the codebase and understood the task but never modified any files. It researched `useCookie` composable but failed to refactor the code to use it instead of manual `document.cookie` handling and `onMounted` lifecycle hooks."
+}
