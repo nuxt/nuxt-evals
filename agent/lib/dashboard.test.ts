@@ -82,3 +82,9 @@ test('an empty tier 1 has no sweep box', () => {
   assert.equal(body.includes('<!-- sweep-tier1 -->'), false);
   assert.match(body, /Every tier-1 model has a current result/);
 });
+
+test('a registration box names its pull request once', () => {
+  const body = renderDashboard(state);
+  assert.match(body, /^ - \[ \] <!-- sweep-pr-71 -->Sweep #71 `sweep-pr-71`$/m);
+  assert.equal(body.includes('add kimi-k4'), false);
+});
