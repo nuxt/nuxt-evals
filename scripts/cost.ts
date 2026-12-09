@@ -95,6 +95,14 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'minimax-m3': { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0 },
 };
 
+/**
+ * Rows above that knowingly differ from the catalog, because `usage.cost` on
+ * a real call billed another rate. Each keeps the catalog price it was
+ * checked against, per 1M tokens, so `pnpm run prices` and the Evals
+ * Dashboard stay quiet until the catalog changes again.
+ */
+export const CATALOG_MISMATCHES: Record<string, Partial<Pricing>> = {};
+
 /** USD for one run at the given list price. */
 export function priceUsage(u: Usage, p: Pricing): number {
   return (

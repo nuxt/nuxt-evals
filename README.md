@@ -42,7 +42,7 @@ Each experiment also gets an `avgCostUsd`: the mean list cost per eval. Tokens a
 
 Transcripts are not committed, so the export saves each result's token counts next to its `summary.json` as `usage.json`, which is. A result with no transcript on disk, as in a fresh clone or in CI, is priced from that file. A result exported before `usage.json` existed keeps the cost already in `agent-results.json`.
 
-`pnpm run test:cost` runs the unit tests for the token extraction and pricing.
+`pnpm run test:cost` runs the unit tests for the token extraction and pricing. `pnpm run prices` compares `MODEL_PRICING` with the AI Gateway catalog, for free, and lists the rows that differ. The catalog can differ from billing, so a flagged row is checked against `usage.cost` from a real call before it changes. A difference billing confirms goes in `CATALOG_MISMATCHES`, which keeps the check quiet until the catalog changes again.
 
 ## Automation
 
@@ -50,7 +50,7 @@ An agent in `agent/`, built with [eve](https://eve.dev) and deployed on Vercel, 
 
 | Schedule | What it does |
 |----------|--------------|
-| `dashboard`, daily | Keeps the **Evals Dashboard** issue current: tier-1 evals left to run after an eval change, and open registration pull requests |
+| `dashboard`, daily | Keeps the **Evals Dashboard** issue current: tier-1 evals left to run after an eval change, open registration pull requests, and prices that differ from the AI Gateway catalog |
 | `model-watch`, daily | Reads the AI Gateway catalog, probes new flagship models against the team's provider allowlist, and opens a pull request that registers one, following [AGENTS.md](AGENTS.md#adding-a-new-experiment-model) |
 | `publish-results`, daily | Opens or updates a pull request on nuxt/nuxt.com when `agent-results.json` on `main` differs from the published file |
 

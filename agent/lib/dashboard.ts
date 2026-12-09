@@ -51,6 +51,27 @@ export function newlyChecked(before: string, after: string): DashboardAction[] {
     .flatMap(([id]) => parseAction(id) ?? []);
 }
 
+/** The output of `pnpm run prices --json`. */
+export interface PriceCheck {
+  drift: Array<{ name: string; model: string; fields: Array<{ field: string; ours: number; catalog: number }> }>;
+  /** Gateway experiments the catalog no longer lists. */
+  missing: string[];
+}
+
+function renderPrices(prices: PriceCheck | null): string {
+  if (prices === null) return '_The AI Gateway catalog could not be read at this refresh._';
+  const lines = prices.drift.length === 0
+    ? ['Every price matches the AI Gateway catalog.']
+    : [
+        '| Experiment | Ours | Catalog |',
+        '|---|---|---|',
+        ...prices.drift.map(({ name, fields }) =>
+          `| \`${name}\` | ${fields.map(({ field, ours }) => `${field} ${ours}`).join(', ')} | ${fields.map(({ field, catalog }) => `${field} ${catalog}`).join(', ')} |`),
+      ];
+  if (prices.missing.length > 0) lines.push('', `Not in the catalog any more: ${prices.missing.map((name) => `\`${name}\``).join(', ')}.`);
+  return lines.join('\n');
+}
+
 export interface DashboardState {
   /** Tier-1 experiments with evals to run, from `sweep plan --json`. */
   tier1: Array<{ name: string; evals: number; missing: string[] }>;
@@ -58,6 +79,8 @@ export interface DashboardState {
   smokeModels: number;
   /** Open registration pull requests. */
   registrations: Array<{ number: number; title: string }>;
+  /** `pnpm run prices --json`: rows that differ from the gateway catalog. null when the catalog could not be read. */
+  prices: PriceCheck | null;
   /** What is running right now, or null. */
   running: string | null;
   updatedAt: Date;
@@ -142,6 +165,12 @@ export function renderDashboard(state: DashboardState): string {
     'New models the agent registered. A sweep runs every eval for the model and commits the results to its pull request.',
     '',
     registrations,
+    '',
+    '## Prices',
+    '',
+    'Rows of `MODEL_PRICING` in `scripts/cost.ts` that differ from the AI Gateway catalog, per 1M tokens. The catalog can differ from billing, so check a row against `usage.cost` from a real call before changing it. A difference billing confirms goes in `CATALOG_MISMATCHES`.',
+    '',
+    renderPrices(state.prices),
     '',
     '## Other',
     '',
