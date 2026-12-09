@@ -62,7 +62,7 @@ export interface PriceCheck {
 function renderPrices(prices: PriceCheck | null, box: (id: string, label: string) => string): string {
   if (prices === null) return '_The AI Gateway catalog could not be read at this refresh._';
   const lines = prices.drift.length === 0
-    ? ['No price differs from the AI Gateway catalog, apart from the differences billing confirmed in `CATALOG_MISMATCHES`.']
+    ? ['No unchecked price differences were found. Fields the catalog does not price, and the differences billing confirmed in `CATALOG_MISMATCHES`, are not listed.']
     : [
         '| Experiment | Ours | Catalog |',
         '|---|---|---|',
