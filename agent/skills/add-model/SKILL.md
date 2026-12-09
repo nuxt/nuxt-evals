@@ -61,7 +61,7 @@ Commit locally on a branch named `agent/add-<name>` with the message `feat(exper
 git push --no-follow-tags origin HEAD:refs/heads/agent/add-<name>
 ```
 
-Then open the pull request with `gh pr create --head agent/add-<name> --base main`, on `nuxt/nuxt-evals`, titled like the commit and not as a draft.
+Then open the pull request as a draft with `gh pr create --draft --head agent/add-<name> --base main`, on `nuxt/nuxt-evals`, titled like the commit. It stays a draft until a sweep gives the model a result for every eval, so it can't be merged half done.
 
 Body, in this order and nothing else:
 
