@@ -84,7 +84,7 @@ test('an empty tier 1 has no sweep box', () => {
   assert.match(body, /Every tier-1 model has a current result/);
 });
 
-test('prices that differ from the catalog get a row, and never a box', () => {
+test('prices that differ from the catalog get a row and a fix-prices box', () => {
   const body = renderDashboard({
     ...state,
     prices: {
@@ -94,7 +94,11 @@ test('prices that differ from the catalog get a row, and never a box', () => {
   });
   assert.match(body, /\| `gemini-4-argon` \| input 2, output 10 \| input 4, output 20 \|/);
   assert.match(body, /Not in the catalog any more: `minimax-m2.7`\./);
-  assert.equal([...body.matchAll(/ - \[ \] <!--/g)].length, [...renderDashboard(state).matchAll(/ - \[ \] <!--/g)].length);
+  assert.match(body, / - \[ \] <!-- fix-prices -->Check this row against billing/);
+  assert.deepEqual(newlyChecked(body, check(body, 'fix-prices')), [{ id: 'fix-prices' }]);
+  assert.deepEqual(actionsInComment('@nuxt-evals fix-prices'), [{ id: 'fix-prices' }]);
+  // Nothing to fix, nothing to check.
   assert.match(renderDashboard(state), /Every price matches the AI Gateway catalog\./);
+  assert.equal(renderDashboard(state).includes('<!-- fix-prices -->'), false);
   assert.match(renderDashboard({ ...state, prices: null }), /could not be read/);
 });

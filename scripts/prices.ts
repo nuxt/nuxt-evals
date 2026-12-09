@@ -30,6 +30,9 @@ export interface PriceDrift {
   /** The catalog id, like `google/gemini-4-argon`. */
   model: string;
   fields: Array<{ field: keyof Pricing; ours: number; catalog: number }>;
+  /** Our whole row, and the same row at the catalog's prices: the two rates a billing check tells apart. */
+  ours: Pricing;
+  catalog: Pricing;
 }
 
 /** Which `Pricing` field each catalog key prices, per token. */
@@ -82,7 +85,10 @@ export function priceDrift(
       if (checked !== undefined && same(checked, listed)) continue;
       fields.push({ field, ours: ours[field], catalog: listed });
     }
-    if (fields.length > 0) drift.push({ name, model: id, fields });
+    if (fields.length > 0) {
+      const catalogRow = { ...ours, ...Object.fromEntries(fields.map(({ field, catalog }) => [field, catalog])) };
+      drift.push({ name, model: id, fields, ours, catalog: catalogRow });
+    }
   }
   return { drift, missing };
 }

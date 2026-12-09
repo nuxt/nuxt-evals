@@ -31,6 +31,8 @@ test('a changed catalog price is drift, field by field', () => {
     name: 'argon',
     model: 'google/gemini-4-argon',
     fields: [{ field: 'input', ours: 2, catalog: 4 }, { field: 'output', ours: 10, catalog: 20 }],
+    ours: pricing.argon,
+    catalog: { input: 4, output: 20, cacheRead: 0.1, cacheWrite: 0 },
   }]);
   assert.deepEqual(missing, []);
 });
