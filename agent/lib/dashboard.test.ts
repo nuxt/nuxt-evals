@@ -102,3 +102,9 @@ test('prices that differ from the catalog get a row and a fix-prices box', () =>
   assert.equal(renderDashboard(state).includes('<!-- fix-prices -->'), false);
   assert.match(renderDashboard({ ...state, prices: null }), /could not be read/);
 });
+
+test('a registration box names its pull request once', () => {
+  const body = renderDashboard(state);
+  assert.match(body, /^ - \[ \] <!-- sweep-pr-71 -->Sweep #71 `sweep-pr-71`$/m);
+  assert.equal(body.includes('add kimi-k4'), false);
+});

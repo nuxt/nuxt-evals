@@ -145,7 +145,8 @@ export function renderDashboard(state: DashboardState): string {
 
   const registrations = state.registrations.length === 0
     ? 'No registration pull request is open.'
-    : state.registrations.map(({ number, title }) => box(`sweep-pr-${number}`, `Sweep #${number}: ${title}`)).join('\n');
+    // GitHub renders `#<n>` with the pull request's title, so the label doesn't repeat it.
+    : state.registrations.map(({ number }) => box(`sweep-pr-${number}`, `Sweep #${number}`)).join('\n');
 
   return [
     DASHBOARD_MARKER,
