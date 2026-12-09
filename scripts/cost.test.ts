@@ -52,7 +52,8 @@ test('codex: cache writes are separate input tokens, not charged twice', () => {
     cacheWrite: 61673,
   });
   assert.equal(usage.input + usage.cacheRead + usage.cacheWrite, 1292543);
-  assert.equal(Math.round(priceUsage(usage, MODEL_PRICING['gpt-6.1-sol-high']!) * 1e6), 485587);
+  // Literal rates (GPT 6.1 Sol's when written), so a price update never breaks the arithmetic test.
+  assert.equal(Math.round(priceUsage(usage, { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }) * 1e6), 485587);
 });
 
 test('opencode: sums step-finish parts, reasoning billed as output', () => {
@@ -126,7 +127,7 @@ test('priceUsage: cache-heavy Claude run', () => {
   // Fable 5 rates: 10 / 50 / 1 / 12.5 per 1M
   const cost = priceUsage(
     { input: 0, output: 20000, cacheRead: 1_000_000, cacheWrite: 200_000 },
-    MODEL_PRICING['claude-fable-5']!,
+    { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
   );
   // 20000*50 + 1e6*1 + 200000*12.5 = 1e6 + 1e6 + 2.5e6 = 4.5e6 tok-$ / 1e6 = $4.50
   assert.equal(cost, 4.5);
