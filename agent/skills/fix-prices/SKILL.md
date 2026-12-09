@@ -18,7 +18,7 @@ Check that no earlier run is still waiting for review: `gh pr list --repo nuxt/n
 
 ## 2. Check each row against billing
 
-Call `gateway__price_check` once per row, with `model`, `ours` and `catalog` set to the entry's. Each call costs a few cents.
+Call `gateway__price_check` once per row, with `model`, `ours` and `catalog` set to the entry's. Each call costs a few cents for most models, and up to about $0.50 for the priciest, like `gpt-5.5-pro`.
 
 The gateway bills one total per call, so the tool prices every mix of the two rows, field by field, and only confirms a field when every mix that matches the bills agrees on it. Act on `fields`, one field at a time, and never on a field it did not confirm:
 

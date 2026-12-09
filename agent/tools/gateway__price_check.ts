@@ -11,7 +11,7 @@ const rates = z.object({
 });
 
 export default defineTool({
-  description: 'Check which per-1M-token rate the AI Gateway bills for a model, field by field. Sends the same prompt of about 2,500 tokens twice, so the second call can read from the prompt cache, and compares the billed cost of each call with every mix of `ours` and `catalog`. Costs a few cents. `fields` says, for each field where the two differ, whether billing confirms `ours`, `catalog`, or neither (`unconfirmed`, when the calls could not tell them apart). `neither: true` means the bills match no mix of the two.',
+  description: 'Check which per-1M-token rate the AI Gateway bills for a model, field by field. Sends the same prompt of about 2,500 tokens twice, so the second call can read from the prompt cache, and compares the billed cost of each call with every mix of `ours` and `catalog`. Costs a few cents for most models, up to about $0.50 for the priciest. `fields` says, for each field where the two differ, whether billing confirms `ours`, `catalog`, or neither (`unconfirmed`, when the calls could not tell them apart). `neither: true` means the bills match no mix of the two.',
   inputSchema: z.object({
     model: z.string().regex(/^[\w.-]+\/[\w.:-]+$/).describe('Gateway model id, like google/gemini-4-argon.'),
     ours: rates.describe('Our row, per 1M tokens: `ours` from `pnpm run prices --json`.'),

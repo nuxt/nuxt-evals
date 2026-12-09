@@ -69,7 +69,7 @@ function renderPrices(prices: PriceCheck | null, box: (id: string, label: string
         ...prices.drift.map(({ name, fields }) =>
           `| \`${name}\` | ${fields.map(({ field, ours }) => `${field} ${ours}`).join(', ')} | ${fields.map(({ field, catalog }) => `${field} ${catalog}`).join(', ')} |`),
         '',
-        box('fix-prices', `Check ${prices.drift.length === 1 ? 'this row' : `these ${prices.drift.length} rows`} against billing, a few cents each, and open a pull request with the prices billing confirms`),
+        box('fix-prices', `Check ${prices.drift.length === 1 ? 'this row' : `these ${prices.drift.length} rows`} against billing, from a few cents to about $0.50 each depending on the model, and open a pull request with the prices billing confirms`),
       ];
   if (prices.missing.length > 0) lines.push('', `Not in the catalog any more: ${prices.missing.map((name) => `\`${name}\``).join(', ')}.`);
   return lines.join('\n');
