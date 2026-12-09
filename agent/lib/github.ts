@@ -103,7 +103,8 @@ async function onlyAgentCommits(repository: string, branch: string, token: strin
   }
 }
 
-const GH_ALLOWED = new Set(['pr create', 'pr edit', 'pr list', 'pr view', 'pr diff', 'issue create', 'issue edit', 'issue list', 'issue view']);
+// `pr ready` marks a registration ready for review once its sweep is complete, and `--undo` turns it back into a draft.
+const GH_ALLOWED = new Set(['pr create', 'pr edit', 'pr ready', 'pr list', 'pr view', 'pr diff', 'issue create', 'issue edit', 'issue list', 'issue view']);
 const GIT_READS = new Set(['clone', 'fetch', 'ls-remote', 'pull']);
 
 /**

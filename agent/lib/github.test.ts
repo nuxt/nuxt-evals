@@ -24,6 +24,8 @@ test('pull requests can be opened and edited, never merged or closed', async () 
   assert.equal(await run('gh pr create --title x --body y'), true);
   assert.equal(await run('gh pr edit 12 --title x'), true);
   assert.equal(await run('gh pr list --state open'), true);
+  assert.equal(await run('gh pr ready 12'), true);
+  assert.equal(await run('gh pr ready 12 --undo'), true);
   assert.equal(await run('gh pr merge 12 --squash'), false);
   assert.equal(await run('gh pr close 12'), false);
   assert.equal(await run('gh api -X DELETE repos/nuxt/nuxt-evals/git/refs/heads/main'), false);
