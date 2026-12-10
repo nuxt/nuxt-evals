@@ -11,7 +11,7 @@
  * Output: agent-results.json (copy to nuxt/nuxt.com repo)
  */
 
-import { lstat, readdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, rename, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   computeFingerprint,
@@ -613,7 +613,10 @@ async function main(): Promise<void> {
   if (previous?.metadata?.exportedAt && withoutTime(previous) === withoutTime(exportedData)) {
     exportedData.metadata.exportedAt = previous.metadata.exportedAt;
   }
-  await writeFile(outputPath, JSON.stringify(exportedData, null, 2));
+  // Written beside it and renamed, so a failed write never leaves half a file
+  // for a sweep to commit.
+  await writeFile(`${outputPath}.tmp`, JSON.stringify(exportedData, null, 2));
+  await rename(`${outputPath}.tmp`, outputPath);
 
   console.log('\n' + '-'.repeat(60));
   console.log(`Exported to: ${outputPath}`);
@@ -624,4 +627,7 @@ async function main(): Promise<void> {
   console.log('-'.repeat(60));
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
