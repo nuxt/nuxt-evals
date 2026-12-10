@@ -15,7 +15,7 @@ const MAX_CHECKS_PER_PASS = 60;
 const STATE = SWEEP_STATE;
 const TSX = 'node_modules/.bin/tsx';
 
-const experimentName = z.string().regex(/^[\w.-]+$/);
+const experimentName = z.string().regex(/^\w[\w.-]*$/);
 
 interface Prepared {
   base: string;
