@@ -19,6 +19,7 @@ Call `dashboard` with `running` set to one line naming what you are about to do 
 | `smoke-tier1` | Call `sweep` with `{ smoke: true }`. Nothing to push. |
 | `run-model-watch` | Load the add-model skill and run it. |
 | `run-publish-results` | Load the publish-results skill and run it. |
+| `fix-prices` | Load the fix-prices skill and run it. |
 
 Several boxes run one after another, never at the same time. Between two of them, call `dashboard` again with the next `running` line.
 

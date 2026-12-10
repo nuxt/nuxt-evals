@@ -7,6 +7,7 @@ const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
   smokeModels: 12,
   registrations: [{ number: 71, title: 'feat(experiments): add kimi-k4' }],
+  prices: { drift: [], missing: [] },
   running: null,
   updatedAt: new Date('2026-11-25T11:00:00Z'),
 };
@@ -81,6 +82,25 @@ test('an empty tier 1 has no sweep box', () => {
   const body = renderDashboard({ ...state, tier1: [], registrations: [] });
   assert.equal(body.includes('<!-- sweep-tier1 -->'), false);
   assert.match(body, /Every tier-1 model has a current result/);
+});
+
+test('prices that differ from the catalog get a row and a fix-prices box', () => {
+  const body = renderDashboard({
+    ...state,
+    prices: {
+      drift: [{ name: 'gemini-4-argon', model: 'google/gemini-4-argon', fields: [{ field: 'input', ours: 2, catalog: 4 }, { field: 'output', ours: 10, catalog: 20 }] }],
+      missing: ['minimax-m2.7'],
+    },
+  });
+  assert.match(body, /\| `gemini-4-argon` \| input 2, output 10 \| input 4, output 20 \|/);
+  assert.match(body, /Not in the catalog any more: `minimax-m2.7`\./);
+  assert.match(body, / - \[ \] <!-- fix-prices -->Check this row against billing/);
+  assert.deepEqual(newlyChecked(body, check(body, 'fix-prices')), [{ id: 'fix-prices' }]);
+  assert.deepEqual(actionsInComment('@nuxt-evals fix-prices'), [{ id: 'fix-prices' }]);
+  // Nothing to fix, nothing to check.
+  assert.match(renderDashboard(state), /No unchecked price differences were found\./);
+  assert.equal(renderDashboard(state).includes('<!-- fix-prices -->'), false);
+  assert.match(renderDashboard({ ...state, prices: null }), /could not be read/);
 });
 
 test('a registration box names its pull request once', () => {

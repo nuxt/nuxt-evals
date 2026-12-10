@@ -15,7 +15,8 @@ export type DashboardAction =
   | { id: 'smoke-tier1' }
   | { id: `sweep-pr-${number}`; pullRequest: number }
   | { id: 'run-model-watch' }
-  | { id: 'run-publish-results' };
+  | { id: 'run-publish-results' }
+  | { id: 'fix-prices' };
 
 const BOX = /^ - \[([ xX])\] <!-- ([a-z0-9-]+) -->/gm;
 
@@ -26,12 +27,12 @@ function boxes(body: string): Map<string, boolean> {
 }
 
 export function parseAction(id: string): DashboardAction | null {
-  if (id === 'sweep-tier1' || id === 'smoke-tier1' || id === 'run-model-watch' || id === 'run-publish-results') return { id };
+  if (id === 'sweep-tier1' || id === 'smoke-tier1' || id === 'run-model-watch' || id === 'run-publish-results' || id === 'fix-prices') return { id };
   const pull = id.match(/^sweep-pr-(\d+)$/);
   return pull ? { id: id as `sweep-pr-${number}`, pullRequest: Number(pull[1]) } : null;
 }
 
-const ACTION_ID = /\b(sweep-tier1|smoke-tier1|sweep-pr-\d+|run-model-watch|run-publish-results)\b/g;
+const ACTION_ID = /\b(sweep-tier1|smoke-tier1|sweep-pr-\d+|run-model-watch|run-publish-results|fix-prices)\b/g;
 
 /** The actions a comment names by id, like `@nuxt-evals sweep-tier1`, in order and once each. */
 export function actionsInComment(text: string): DashboardAction[] {
@@ -51,6 +52,29 @@ export function newlyChecked(before: string, after: string): DashboardAction[] {
     .flatMap(([id]) => parseAction(id) ?? []);
 }
 
+/** The output of `pnpm run prices --json`. */
+export interface PriceCheck {
+  drift: Array<{ name: string; model: string; fields: Array<{ field: string; ours: number; catalog: number }> }>;
+  /** Gateway experiments the catalog no longer lists. */
+  missing: string[];
+}
+
+function renderPrices(prices: PriceCheck | null, box: (id: string, label: string) => string): string {
+  if (prices === null) return '_The AI Gateway catalog could not be read at this refresh._';
+  const lines = prices.drift.length === 0
+    ? ['No unchecked price differences were found. Fields the catalog does not price, and the differences billing confirmed in `CATALOG_MISMATCHES`, are not listed.']
+    : [
+        '| Experiment | Ours | Catalog |',
+        '|---|---|---|',
+        ...prices.drift.map(({ name, fields }) =>
+          `| \`${name}\` | ${fields.map(({ field, ours }) => `${field} ${ours}`).join(', ')} | ${fields.map(({ field, catalog }) => `${field} ${catalog}`).join(', ')} |`),
+        '',
+        box('fix-prices', `Check ${prices.drift.length === 1 ? 'this row' : `these ${prices.drift.length} rows`} against billing, from a few cents to about $0.50 each depending on the model, and open a pull request with the prices billing confirms`),
+      ];
+  if (prices.missing.length > 0) lines.push('', `Not in the catalog any more: ${prices.missing.map((name) => `\`${name}\``).join(', ')}.`);
+  return lines.join('\n');
+}
+
 export interface DashboardState {
   /** Tier-1 experiments with evals to run, from `sweep plan --json`. */
   tier1: Array<{ name: string; evals: number; missing: string[] }>;
@@ -58,6 +82,8 @@ export interface DashboardState {
   smokeModels: number;
   /** Open registration pull requests. */
   registrations: Array<{ number: number; title: string }>;
+  /** `pnpm run prices --json`: rows that differ from the gateway catalog. null when the catalog could not be read. */
+  prices: PriceCheck | null;
   /** What is running right now, or null. */
   running: string | null;
   updatedAt: Date;
@@ -143,6 +169,12 @@ export function renderDashboard(state: DashboardState): string {
     'New models the agent registered. A sweep runs every eval for the model and commits the results to its pull request.',
     '',
     registrations,
+    '',
+    '## Prices',
+    '',
+    'Rows of `MODEL_PRICING` in `scripts/cost.ts` that differ from the AI Gateway catalog, per 1M tokens. The catalog can differ from billing, so check a row against `usage.cost` from a real call before changing it. A difference billing confirms goes in `CATALOG_MISMATCHES`.',
+    '',
+    renderPrices(state.prices, box),
     '',
     '## Other',
     '',
