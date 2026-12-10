@@ -63,9 +63,9 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'deepseek-v4-pro': { input: 1.32, output: 3.96, cacheRead: 0.132, cacheWrite: 0 },
   'gemini-3.1-pro-preview': { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 0 },
   // Billed at this rate via gateway__price_check on 2026-12-10.
-  'gemini-4-argon': { input: 4, output: 20, cacheRead: 0.1, cacheWrite: 0 },
+  'gemini-4-argon': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 },
   // Billed at this rate via gateway__price_check on 2026-12-10.
-  'gemini-4-carbon': { input: 4, output: 20, cacheRead: 0.1, cacheWrite: 0 },
+  'gemini-4-carbon': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 },
   // Catalog rate; not yet checked against usage.cost.
   'gemini-4-neon': { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 0 },
   // Catalog rate; not yet checked against usage.cost (Fireworks is the only allowlisted host).
@@ -73,9 +73,8 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'gpt-5.3-codex-xhigh': { input: 1.75, output: 14, cacheRead: 0.175, cacheWrite: 0 },
   'gpt-5.4-xhigh': { input: 2.5, output: 15, cacheRead: 0.25, cacheWrite: 0 },
   'gpt-5.5-pro': { input: 30, output: 180, cacheRead: 0, cacheWrite: 0 }, // never caches; cacheRead moot
-  // Output, cacheRead and cacheWrite billed at this rate via gateway__price_check on 2026-12-10.
-  // Input is unconfirmed (the calls had 3 uncached input tokens) and stays at 2.
-  'gpt-5.6-sol-xhigh': { input: 2, output: 20, cacheRead: 0.4, cacheWrite: 5 },
+  // Billed at this rate via gateway__price_check on 2026-12-10. Input rests on 3 uncached tokens, billed exactly.
+  'gpt-5.6-sol-xhigh': { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 },
   // Base tier (272k+ context bills 20/75/2/25, not applied). Input/output verified via usage.cost on 2026-09-05.
   'gpt-6-astra-high': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
   'gpt-6-sol-high': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
