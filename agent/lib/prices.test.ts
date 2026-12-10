@@ -1,7 +1,7 @@
 /** Run with: pnpm test:agent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billedCost, confirmFields, priceCall, tokensOf } from './prices.ts';
+import { billedCost, cacheablePrompt, confirmFields, priceCall, tokensOf } from './prices.ts';
 
 const intro = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 };
 const doubled = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 };
@@ -63,4 +63,9 @@ test('the billed cost is read from a number or a string', () => {
   assert.equal(billedCost({ cost: '' }), null);
   assert.equal(billedCost({}), null);
   assert.equal(billedCost(null), null);
+});
+
+test('each check opens its prompt with its own id, so its first call misses the cache', () => {
+  assert.equal(cacheablePrompt('a'), cacheablePrompt('a'));
+  assert.notEqual(cacheablePrompt('a').split('\n')[0], cacheablePrompt('b').split('\n')[0]);
 });
