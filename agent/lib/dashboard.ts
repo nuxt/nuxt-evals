@@ -16,7 +16,8 @@ export type DashboardAction =
   | { id: `sweep-pr-${number}`; pullRequest: number }
   | { id: 'run-model-watch' }
   | { id: 'run-publish-results' }
-  | { id: 'fix-prices' };
+  | { id: 'fix-prices' }
+  | { id: 'refresh' };
 
 const BOX = /^ - \[([ xX])\] <!-- ([a-z0-9-]+) -->/gm;
 
@@ -27,12 +28,12 @@ function boxes(body: string): Map<string, boolean> {
 }
 
 export function parseAction(id: string): DashboardAction | null {
-  if (id === 'sweep-tier1' || id === 'smoke-tier1' || id === 'run-model-watch' || id === 'run-publish-results' || id === 'fix-prices') return { id };
+  if (id === 'sweep-tier1' || id === 'smoke-tier1' || id === 'run-model-watch' || id === 'run-publish-results' || id === 'fix-prices' || id === 'refresh') return { id };
   const pull = id.match(/^sweep-pr-(\d+)$/);
   return pull ? { id: id as `sweep-pr-${number}`, pullRequest: Number(pull[1]) } : null;
 }
 
-const ACTION_ID = /\b(sweep-tier1|smoke-tier1|sweep-pr-\d+|run-model-watch|run-publish-results|fix-prices)\b/g;
+const ACTION_ID = /\b(sweep-tier1|smoke-tier1|sweep-pr-\d+|run-model-watch|run-publish-results|fix-prices|refresh)\b/g;
 
 /** The actions a comment names by id, like `@nuxt-evals sweep-tier1`, in order and once each. */
 export function actionsInComment(text: string): DashboardAction[] {
@@ -196,6 +197,9 @@ export function renderDashboard(state: DashboardState): string {
     box('run-publish-results', 'Publish the results to nuxt.com now'),
     '',
     '---',
+    '',
+    // Like Renovate's Dependency Dashboard: the board is only rewritten daily or after a box runs.
+    box('refresh', 'Check this box to refresh the dashboard now'),
     '',
     `Updated ${state.updatedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`,
     '',

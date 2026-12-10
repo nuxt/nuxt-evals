@@ -20,6 +20,7 @@ Call `dashboard` with `running` set to one line naming what you are about to do 
 | `run-model-watch` | Load the add-model skill and run it. |
 | `run-publish-results` | Load the publish-results skill and run it. |
 | `fix-prices` | Load the fix-prices skill and run it. |
+| `refresh` | Nothing beyond steps 1 and 3. |
 
 Several boxes run one after another, never at the same time. Between two of them, call `dashboard` again with the next `running` line.
 
@@ -43,5 +44,7 @@ The tool only allows it on a registration branch where every commit is yours. Wh
 ## 3. Finish
 
 Call `dashboard` with `running: null`. The board now shows what is left.
+
+When `refresh` was the only box, skip step 1, call `dashboard` with `running: null` once, and don't reply: the rewritten board is the answer.
 
 Then reply once, here on the dashboard: one line per box with what happened, the sweep's `board` in a code block, and every entry of `incomplete` with the evals it is missing. When something threw, say what it said. Checking the box again retries it: a sweep commits what an earlier call paid for without running it twice.
