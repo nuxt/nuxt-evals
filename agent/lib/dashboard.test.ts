@@ -6,7 +6,7 @@ import { actionsInComment, newlyChecked, passProgress, renderDashboard, runningL
 const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
   smokeModels: 12,
-  registrations: [{ number: 71, title: 'feat(experiments): add kimi-k4' }],
+  registrations: [{ number: 71, title: 'feat(experiments): add kimi-k4', missing: null }],
   prices: { drift: [], missing: [] },
   running: null,
   updatedAt: new Date('2026-11-25T11:00:00Z'),
@@ -107,4 +107,17 @@ test('a registration box names its pull request once', () => {
   const body = renderDashboard(state);
   assert.match(body, /^ - \[ \] <!-- sweep-pr-71 -->Sweep #71 `sweep-pr-71`$/m);
   assert.equal(body.includes('add kimi-k4'), false);
+});
+
+test('a registration box says which evals its model has no result for', () => {
+  const registration = (missing: Record<string, string[]>) =>
+    renderDashboard({ ...state, registrations: [{ number: 88, title: 'feat(experiments): add glm-5.4', missing }] });
+  assert.match(registration({ 'glm-5.4': ['nuxt-004-error-handling', 'nuxt-021-custom-fetch-client'] }),
+    /^ - \[ \] <!-- sweep-pr-88 -->Sweep #88, 2 evals without a result: nuxt-004-error-handling, nuxt-021-custom-fetch-client `sweep-pr-88`$/m);
+  assert.match(registration({ 'glm-5.4': [] }), /Sweep #88, every eval has a result `sweep-pr-88`/);
+  const many = Array.from({ length: 32 }, (_, index) => `nuxt-${index}`);
+  assert.match(registration({ 'glm-5.4': many }), /Sweep #88, 32 evals without a result `sweep-pr-88`/);
+  // A pull request that adds two models names the one that is missing evals.
+  assert.match(registration({ 'glm-5.4': [], 'glm-5.4-air': ['nuxt-004-error-handling'] }),
+    /Sweep #88, `glm-5.4-air` 1 eval without a result: nuxt-004-error-handling `sweep-pr-88`/);
 });
