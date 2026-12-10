@@ -85,6 +85,9 @@ interface ExportedData {
       avgCostUsd?: number | null;
       /** Fraction of evals whose first run passed (unbiased pass@1). */
       passAt1?: number;
+      /** 95% Wilson interval for passAt1, one trial per eval. */
+      passAt1Low?: number;
+      passAt1High?: number;
       /** Mean per-eval passRate (censored under earlyExit: true). */
       avgPassRate?: number;
       /** 1 = current, rerun when the eval set changes. 2 = previously
@@ -296,6 +299,17 @@ function avgCost(results: AgentResult[]): number | null {
     .filter((c): c is number => typeof c === 'number');
   if (costs.length === 0) return null;
   return costs.reduce((a, b) => a + b, 0) / costs.length;
+}
+
+/** 95% Wilson score interval for `passes` out of `trials`. */
+function wilson(passes: number, trials: number): [number, number] {
+  if (trials === 0) return [0, 0];
+  const z = 1.959964;
+  const p = passes / trials;
+  const denominator = 1 + (z * z) / trials;
+  const center = (p + (z * z) / (2 * trials)) / denominator;
+  const margin = (z * Math.sqrt((p * (1 - p)) / trials + (z * z) / (4 * trials * trials))) / denominator;
+  return [Math.max(0, center - margin), Math.min(1, center + margin)];
 }
 
 async function loadExperimentConfig(
@@ -536,9 +550,9 @@ async function main(): Promise<void> {
       measured.length /
       1000;
 
-    const passAt1 =
-      agentResults.filter((r) => r.result.firstRunSuccess).length /
-      agentResults.length;
+    const firstRunPasses = agentResults.filter((r) => r.result.firstRunSuccess).length;
+    const passAt1 = firstRunPasses / agentResults.length;
+    const [passAt1Low, passAt1High] = wilson(firstRunPasses, agentResults.length);
     const avgPassRate =
       agentResults.reduce((sum, r) => sum + r.result.passRate, 0) /
       agentResults.length;
@@ -551,6 +565,8 @@ async function main(): Promise<void> {
       avgDuration,
       avgCostUsd: avgCost(agentResults),
       passAt1,
+      passAt1Low,
+      passAt1High,
       avgPassRate,
       tier: TIER_1.has(experiment) ? 1 : 2,
     });
@@ -581,12 +597,12 @@ async function main(): Promise<void> {
     (a, b) =>
       b.successRate - a.successRate || (b.passAt1 ?? 0) - (a.passAt1 ?? 0)
   );
-  console.log('\nModel                       success   pass@1   avgPassRate    $/eval');
+  console.log('\nModel                       success   pass@1     95% CI   avgPassRate    $/eval');
   for (const exp of board) {
     const cost =
       typeof exp.avgCostUsd === 'number' ? `$${exp.avgCostUsd.toFixed(2)}` : 'N/A';
     console.log(
-      `${exp.name.padEnd(28)}${(exp.successRate * 100).toFixed(0).padStart(6)}%${((exp.passAt1 ?? 0) * 100).toFixed(0).padStart(8)}%${((exp.avgPassRate ?? 0) * 100).toFixed(0).padStart(11)}%${cost.padStart(10)}`
+      `${exp.name.padEnd(28)}${(exp.successRate * 100).toFixed(0).padStart(6)}%${((exp.passAt1 ?? 0) * 100).toFixed(0).padStart(8)}%${`${((exp.passAt1Low ?? 0) * 100).toFixed(0)}-${((exp.passAt1High ?? 0) * 100).toFixed(0)}%`.padStart(11)}${((exp.avgPassRate ?? 0) * 100).toFixed(0).padStart(11)}%${cost.padStart(10)}`
     );
   }
 
