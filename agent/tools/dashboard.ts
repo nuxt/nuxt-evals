@@ -69,7 +69,8 @@ async function registrationMissing(sandbox: Runner, base: string, number: number
     const head = (await run(sandbox, 'git rev-parse FETCH_HEAD')).trim();
     const names = (await run(sandbox, `git diff --name-only --diff-filter=A ${base}...${head} -- experiments/`))
       .split('\n').filter(Boolean).map((path) => path.replace(/^experiments\/(.*)\.ts$/, '$1'));
-    if (names.length === 0 || names.some((name) => !/^[\w.-]+$/.test(name))) return null;
+    // A name starting with `-` would reach `sweep plan` as an option.
+    if (names.length === 0 || names.some((name) => !/^\w[\w.-]*$/.test(name))) return null;
     const paths = [];
     for (const name of names) {
       paths.push(`experiments/${name}.ts`);
