@@ -121,6 +121,10 @@ async function prepare(ctx: WorkflowStepToolContext, input: { pullRequest?: numb
     await run(sandbox, `${TSX} scripts/sweep.ts verify-pr ${base} ${head}`);
     for (const name of experimentName.array().parse(names)) {
       await run(sandbox, `git show ${head}:experiments/${name}.ts > experiments/${name}.ts`);
+      // Results an earlier sweep committed to the branch, JSON only as
+      // verify-pr checked: without them, a fresh sandbox would run those evals
+      // again and report the registration incomplete when they fail.
+      await run(sandbox, `if git cat-file -e ${head}:results/${name} 2>/dev/null; then git checkout -q ${head} -- results/${name}; fi`);
     }
   }
 
