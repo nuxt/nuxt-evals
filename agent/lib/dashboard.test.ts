@@ -131,14 +131,23 @@ test('the refresh box rewrites the board and nothing else', () => {
 
 test('the body before an edit comes from the edit history', () => {
   const unchecked = renderDashboard(state);
-  const checked = check(unchecked, 'refresh');
+  const tier1 = check(unchecked, 'sweep-tier1');
+  const both = check(tier1, 'refresh');
+  const at = (minute: number) => `2026-12-10T09:${String(minute).padStart(2, '0')}:00Z`;
+  const edit = (diff: string, minute: number) => ({ diff, editedAt: at(minute) });
   // Newest first, like GitHub's userContentEdits: the maintainer's check, then the agent's rewrite.
-  assert.equal(bodyBefore([checked, unchecked, 'older'], checked), unchecked);
-  assert.deepEqual(newlyChecked(bodyBefore([checked, unchecked], checked)!, checked), [{ id: 'refresh' }]);
+  const history = [edit(tier1, 31), edit(unchecked, 30), edit('older', 29)];
+  assert.equal(bodyBefore(history, { body: tier1, editedAt: at(31) }, true), unchecked);
+  assert.deepEqual(newlyChecked(bodyBefore(history, { body: tier1, editedAt: at(31) }, true)!, tier1), [{ id: 'sweep-tier1' }]);
   // GitHub can store the body with CRLF line endings.
-  assert.equal(bodyBefore([checked.replace(/\n/g, '\r\n'), unchecked], checked), unchecked);
-  // A body that comes back after a rewrite pairs with that rewrite.
-  assert.equal(bodyBefore([checked, unchecked, checked, 'first'], checked), unchecked);
-  assert.equal(bodyBefore([unchecked], checked), null);
-  assert.equal(bodyBefore([checked], checked), null);
+  assert.equal(bodyBefore([edit(tier1.replace(/\n/g, '\r\n'), 31), edit(unchecked, 30)], { body: tier1, editedAt: at(31) }, true), unchecked);
+  // Edits made before the history is read: U, A, AB, A. The first webhook still pairs A with U.
+  const later = [edit(tier1, 34), edit(both, 33), edit(tier1, 31), edit(unchecked, 30)];
+  assert.equal(bodyBefore(later, { body: tier1, editedAt: at(31) }, true), unchecked);
+  // The edit, or the one before it, past this page: read the next one.
+  assert.equal(bodyBefore([edit(both, 33)], { body: tier1, editedAt: at(31) }, false), undefined);
+  assert.equal(bodyBefore([edit(both, 33), edit(tier1, 31)], { body: tier1, editedAt: at(31) }, false), undefined);
+  // Not in the whole history, or the issue's first body.
+  assert.equal(bodyBefore([edit(both, 33)], { body: tier1, editedAt: at(31) }, true), null);
+  assert.equal(bodyBefore([edit(tier1, 31)], { body: tier1, editedAt: at(31) }, true), null);
 });

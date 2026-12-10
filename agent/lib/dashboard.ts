@@ -45,18 +45,24 @@ export function dashboardRequest(actions: readonly DashboardAction[], issueNumbe
   return `This turn's request: the maintainer asked for ${actions.map(({ id }) => `\`${id}\``).join(', ')} on the Evals Dashboard (#${issueNumber}). Load the dashboard skill and run exactly these. Earlier requests in this thread were handled by earlier turns.`;
 }
 
+/** One entry of an issue's edit history, as GitHub's `userContentEdits` gives it. */
+export interface BodyEdit { diff: string | null; editedAt: string }
+
 /**
  * The dashboard body just before the edit that produced `current`, from the
  * issue's edit history, newest first. eve hands `onIssue` the issue alone,
  * without the webhook's `changes`, so the previous body comes from here. The
- * newest match is taken, so a body that comes back after a rewrite pairs with
- * the rewrite. null when `current` is not in the history.
+ * edit is matched by its time and its body, since the maintainer can edit
+ * again before this reads the history, and a body can come back. undefined
+ * when the edit or the one before it is past `edits` and `complete` is false,
+ * so the caller reads more history. null when the history has no such edit.
  */
-export function bodyBefore(edits: ReadonlyArray<string | null>, current: string): string | null {
+export function bodyBefore(edits: ReadonlyArray<BodyEdit | null>, current: { body: string; editedAt: string }, complete: boolean): string | null | undefined {
   const normalize = (text: string) => text.replace(/\r\n/g, '\n');
-  const index = edits.findIndex((edit) => edit !== null && normalize(edit) === normalize(current));
-  const before = index === -1 ? undefined : edits[index + 1];
-  return typeof before === 'string' ? before : null;
+  const at = Date.parse(current.editedAt);
+  const index = edits.findIndex((edit) => edit?.diff != null && Date.parse(edit.editedAt) === at && normalize(edit.diff) === normalize(current.body));
+  if (index === -1 || index === edits.length - 1) return complete ? null : undefined;
+  return edits[index + 1]?.diff ?? null;
 }
 
 /** The boxes checked in `after` that were unchecked in `before`, in the order they appear. */

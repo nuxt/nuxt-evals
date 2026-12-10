@@ -1,8 +1,12 @@
 import { defaultGitHubAuth, githubChannel } from 'eve/channels/github';
-import { actionsInComment, bodyBefore, DASHBOARD_MARKER, dashboardRequest, newlyChecked } from '../lib/dashboard';
+import { actionsInComment, bodyBefore, type BodyEdit, DASHBOARD_MARKER, dashboardRequest, newlyChecked } from '../lib/dashboard';
 import { BOT_NAME, credentials, githubApi, MAINTAINER_GITHUB_ID, REPOSITORY } from '../lib/github';
 
-const EDITS_QUERY = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { userContentEdits(first: 10) { nodes { diff } } } } }';
+const EDITS_QUERY = 'query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { userContentEdits(first: 20, after: $after) { nodes { diff editedAt } pageInfo { hasNextPage endCursor } } } } }';
+/** How far back to look for the edit, 100 edits at most. */
+const EDIT_PAGES = 5;
+
+type EditsPage = { data?: { repository?: { issue?: { userContentEdits?: { nodes?: Array<BodyEdit | null>; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } } } } } };
 
 const MENTION = new RegExp(`(^|\\s)@${BOT_NAME}\\b`, 'i');
 
@@ -25,13 +29,21 @@ export default githubChannel({
     // `issue.raw` is the webhook's issue object, not the whole payload, so the
     // body before the edit (`changes.body.from`) is not there. It comes from
     // the issue's edit history instead.
-    const body = (issue.raw as { body?: unknown }).body;
-    if (typeof body !== 'string' || !body.includes(DASHBOARD_MARKER)) return null;
+    const { body, updated_at: editedAt } = issue.raw as { body?: unknown; updated_at?: unknown };
+    if (typeof body !== 'string' || typeof editedAt !== 'string' || !body.includes(DASHBOARD_MARKER)) return null;
     const [owner, name] = REPOSITORY.split('/');
-    const history = await githubApi<{ data?: { repository?: { issue?: { userContentEdits?: { nodes?: Array<{ diff: string | null } | null> } } } } }>(
-      'POST', '/graphql', { query: EDITS_QUERY, variables: { owner, name, number: issue.issueNumber } });
-    const before = bodyBefore((history.data?.repository?.issue?.userContentEdits?.nodes ?? []).map((edit) => edit?.diff ?? null), body);
-    if (before === null) {
+    const edits: Array<BodyEdit | null> = [];
+    let before: string | null | undefined;
+    let after: string | null = null;
+    for (let page = 0; page < EDIT_PAGES && before === undefined; page++) {
+      const result: EditsPage = await githubApi<EditsPage>('POST', '/graphql', { query: EDITS_QUERY, variables: { owner, name, number: issue.issueNumber, after } });
+      const history = result.data?.repository?.issue?.userContentEdits;
+      edits.push(...(history?.nodes ?? []));
+      const more = history?.pageInfo?.hasNextPage === true && page < EDIT_PAGES - 1;
+      before = bodyBefore(edits, { body, editedAt }, !more);
+      after = history?.pageInfo?.endCursor ?? null;
+    }
+    if (typeof before !== 'string') {
       console.warn(`Dashboard edit on #${issue.issueNumber} is not in its edit history, so no box was read.`);
       return null;
     }
