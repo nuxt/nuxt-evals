@@ -210,7 +210,9 @@ async function promote() {
  * code runs in the agent's sandbox. Before that, check from main that the
  * pull request only adds data a registration needs: experiment files, rows in
  * the export and price tables, entries in the tier list, line comments, and
- * README lines.
+ * README lines. An earlier sweep that left evals without a result committed
+ * JSON for the new experiments to `results/` and `agent-results.json`, which
+ * the export only parses, so those count as data too.
  * Anything else is swept by hand.
  */
 function verifyPr() {
@@ -224,6 +226,7 @@ function verifyPr() {
 
   const problems: string[] = [];
   const files = git('diff', '--name-status', `${base}...${head}`).split('\n').filter(Boolean);
+  const added = new Set(files.map((line) => line.match(/^A\texperiments\/([\w.-]+)\.ts$/)?.[1]).filter(Boolean));
   // Prices are numbers and names are plain strings: a value that could call
   // anything is not a row.
   const ROW = /^ {2}'[\w.-]+': (\{( \w+: \d+(\.\d+)?,?)+ \}|'[^'\\]*'|null),$/;
@@ -232,6 +235,9 @@ function verifyPr() {
     const [status, path] = line.split('\t');
     if (path === 'README.md' && status === 'M') continue;
     if (/^experiments\/[\w.-]+\.ts$/.test(path) && status === 'A') continue;
+    if (path === 'agent-results.json' && status === 'M') continue;
+    const result = path.match(/^results\/([\w.-]+)\/[\w.:-]+\/[\w.-]+\/[\w.-]+\.json$/);
+    if (result && added.has(result[1]) && status === 'A') continue;
     const rule = path === 'scripts/export-results.ts' || path === 'scripts/cost.ts' ? ROW : path === 'scripts/tier-one.ts' ? TIER : null;
     if (!rule || status !== 'M') {
       problems.push(`${status} ${path}`);
