@@ -11,7 +11,7 @@
  * Output: agent-results.json (copy to nuxt/nuxt.com repo)
  */
 
-import { readdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   computeFingerprint,
@@ -246,9 +246,12 @@ async function meanEvalCostUsd(
   }
 
   const usagePath = join(evalDir, 'usage.json');
+  // A symlink here would read, and then overwrite, a file outside results/.
+  const linked = (await lstat(usagePath).catch(() => null))?.isSymbolicLink() ?? false;
+  if (linked) console.warn(`Ignoring ${usagePath}: it is a symlink.`);
   let saved: Usage[] | undefined;
   try {
-    saved = JSON.parse(await readFile(usagePath, 'utf-8')).runs;
+    if (!linked) saved = JSON.parse(await readFile(usagePath, 'utf-8')).runs;
   } catch {
     // No usage.json yet.
   }
@@ -257,7 +260,7 @@ async function meanEvalCostUsd(
     usages = saved;
   } else if (transcripts > 0) {
     try {
-      await writeFile(usagePath, `${JSON.stringify({ runs: usages }, null, 2)}\n`);
+      if (!linked) await writeFile(usagePath, `${JSON.stringify({ runs: usages }, null, 2)}\n`);
     } catch (error) {
       // The cost is still computed below, the result must not drop out of the export.
       console.warn(`Could not save ${usagePath}: ${error instanceof Error ? error.message : error}`);

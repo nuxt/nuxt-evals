@@ -210,7 +210,9 @@ async function promote() {
  * code runs in the agent's sandbox. Before that, check from main that the
  * pull request only adds data a registration needs: experiment files, rows in
  * the export and price tables, entries in the tier list, line comments, and
- * README lines.
+ * README lines. An earlier sweep that left evals without a result committed
+ * JSON for the new experiments to `results/` and `agent-results.json`, which
+ * the export only parses, so those count as data too.
  * Anything else is swept by hand.
  */
 function verifyPr() {
@@ -223,15 +225,29 @@ function verifyPr() {
   };
 
   const problems: string[] = [];
-  const files = git('diff', '--name-status', `${base}...${head}`).split('\n').filter(Boolean);
+  // `:<old mode> <new mode> <old blob> <new blob> <status>\t<path>`. Only a
+  // regular file is data: a symlink under results/ would send the export's
+  // usage.json write anywhere in the sandbox.
+  const files = git('diff', '--raw', '--no-abbrev', `${base}...${head}`).split('\n').filter(Boolean).map((line) => {
+    const [meta, path = '', renamed] = line.split('\t');
+    const [, mode, , , status] = meta.split(' ');
+    return { mode, status, path: renamed ?? path };
+  });
+  const added = new Set(files.filter(({ status, path }) => status === 'A' && /^experiments\/[\w.-]+\.ts$/.test(path)).map(({ path }) => path.slice('experiments/'.length, -'.ts'.length)));
   // Prices are numbers and names are plain strings: a value that could call
   // anything is not a row.
   const ROW = /^ {2}'[\w.-]+': (\{( \w+: \d+(\.\d+)?,?)+ \}|'[^'\\]*'|null),$/;
   const TIER = /^ {2}'[\w.-]+',( \/\/ Until [\w.-]+ has a complete run\.)?$/;
-  for (const line of files) {
-    const [status, path] = line.split('\t');
+  for (const { mode, status, path } of files) {
+    if (mode !== '100644') {
+      problems.push(`${status} ${path} (mode ${mode})`);
+      continue;
+    }
     if (path === 'README.md' && status === 'M') continue;
     if (/^experiments\/[\w.-]+\.ts$/.test(path) && status === 'A') continue;
+    if (path === 'agent-results.json' && status === 'M') continue;
+    const result = path.match(/^results\/([\w.-]+)\/[\w.:-]+\/[\w.-]+\/[\w.-]+\.json$/);
+    if (result && added.has(result[1]) && status === 'A') continue;
     const rule = path === 'scripts/export-results.ts' || path === 'scripts/cost.ts' ? ROW : path === 'scripts/tier-one.ts' ? TIER : null;
     if (!rule || status !== 'M') {
       problems.push(`${status} ${path}`);
