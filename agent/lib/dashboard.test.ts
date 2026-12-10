@@ -54,6 +54,7 @@ test('a comment names actions by id', () => {
     { id: 'sweep-pr-71', pullRequest: 71 },
     { id: 'run-publish-results' },
   ]);
+  assert.deepEqual(actionsInComment('@nuxt-evals refresh'), [{ id: 'refresh' }]);
   assert.deepEqual(actionsInComment('@nuxt-evals what is left?'), []);
   assert.deepEqual(actionsInComment('@nuxt-evals not-sweep-tier1x'), []);
 });
@@ -120,4 +121,10 @@ test('a registration box says which evals its model has no result for', () => {
   // A pull request that adds two models names the one that is missing evals.
   assert.match(registration({ 'glm-5.4': [], 'glm-5.4-air': ['nuxt-004-error-handling'] }),
     /Sweep #88, `glm-5.4-air` 1 eval without a result: nuxt-004-error-handling `sweep-pr-88`/);
+});
+
+test('the refresh box rewrites the board and nothing else', () => {
+  const body = renderDashboard(state);
+  assert.match(body, /^ - \[ \] <!-- refresh -->Check this box to refresh the dashboard now `refresh`$/m);
+  assert.deepEqual(newlyChecked(body, check(body, 'refresh')), [{ id: 'refresh' }]);
 });
