@@ -85,13 +85,16 @@ export function billedCost(metadata: unknown): number | null {
 }
 
 /**
- * A prompt of about 2,500 tokens that is the same on every call, so the
- * second call can hit the provider's prompt cache, which starts at 1,024
- * tokens for most of them. The answer runs to a few hundred tokens, so the
+ * A prompt of about 2,500 tokens for one check: both calls send it, so the
+ * second can hit the provider's prompt cache, which starts at 1,024 tokens for
+ * most of them. It opens with `run`, unique to the check, because caches match
+ * on the prefix: a prompt that is the same on every check let the first call
+ * read an earlier check's cache, and with 3 uncached input tokens its input
+ * rate stayed unconfirmed. The answer runs to a few hundred tokens, so the
  * output rate weighs on the total too.
  */
-export const CACHEABLE_PROMPT = [
-  'The lines below are filler for a pricing check. Ignore them.',
+export const cacheablePrompt = (run: string) => [
+  `Pricing check ${run}. The lines below are filler. Ignore them.`,
   ...Array.from({ length: 200 }, (_, index) => `Line ${index + 1}: a fixed sentence about Nuxt, Vue and the evals board, repeated to fill the prompt.`),
   'Reply with the whole numbers from 1 to 150, separated by spaces, and nothing else.',
 ].join('\n');
