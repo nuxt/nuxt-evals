@@ -1,7 +1,7 @@
 /** Run with: pnpm test:agent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsInComment, newlyChecked, passProgress, renderDashboard, runningLine, withRunningLine } from './dashboard.ts';
+import { actionsInComment, bodyBefore, newlyChecked, passProgress, renderDashboard, runningLine, withRunningLine } from './dashboard.ts';
 
 const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
@@ -127,4 +127,18 @@ test('the refresh box rewrites the board and nothing else', () => {
   const body = renderDashboard(state);
   assert.match(body, /^ - \[ \] <!-- refresh -->Check this box to refresh the dashboard now `refresh`$/m);
   assert.deepEqual(newlyChecked(body, check(body, 'refresh')), [{ id: 'refresh' }]);
+});
+
+test('the body before an edit comes from the edit history', () => {
+  const unchecked = renderDashboard(state);
+  const checked = check(unchecked, 'refresh');
+  // Newest first, like GitHub's userContentEdits: the maintainer's check, then the agent's rewrite.
+  assert.equal(bodyBefore([checked, unchecked, 'older'], checked), unchecked);
+  assert.deepEqual(newlyChecked(bodyBefore([checked, unchecked], checked)!, checked), [{ id: 'refresh' }]);
+  // GitHub can store the body with CRLF line endings.
+  assert.equal(bodyBefore([checked.replace(/\n/g, '\r\n'), unchecked], checked), unchecked);
+  // A body that comes back after a rewrite pairs with that rewrite.
+  assert.equal(bodyBefore([checked, unchecked, checked, 'first'], checked), unchecked);
+  assert.equal(bodyBefore([unchecked], checked), null);
+  assert.equal(bodyBefore([checked], checked), null);
 });
