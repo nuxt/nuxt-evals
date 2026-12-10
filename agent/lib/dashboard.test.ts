@@ -1,7 +1,7 @@
 /** Run with: pnpm test:agent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsInComment, newlyChecked, passProgress, renderDashboard, runningLine, withRunningLine } from './dashboard.ts';
+import { actionsInComment, bodyBefore, newlyChecked, passProgress, renderDashboard, runningLine, withRunningLine } from './dashboard.ts';
 
 const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
@@ -127,4 +127,27 @@ test('the refresh box rewrites the board and nothing else', () => {
   const body = renderDashboard(state);
   assert.match(body, /^ - \[ \] <!-- refresh -->Check this box to refresh the dashboard now `refresh`$/m);
   assert.deepEqual(newlyChecked(body, check(body, 'refresh')), [{ id: 'refresh' }]);
+});
+
+test('the body before an edit comes from the edit history', () => {
+  const unchecked = renderDashboard(state);
+  const tier1 = check(unchecked, 'sweep-tier1');
+  const both = check(tier1, 'refresh');
+  const at = (minute: number) => `2026-12-10T09:${String(minute).padStart(2, '0')}:00Z`;
+  const edit = (diff: string, minute: number) => ({ diff, editedAt: at(minute) });
+  // Newest first, like GitHub's userContentEdits: the maintainer's check, then the agent's rewrite.
+  const history = [edit(tier1, 31), edit(unchecked, 30), edit('older', 29)];
+  assert.equal(bodyBefore(history, { body: tier1, editedAt: at(31) }, true), unchecked);
+  assert.deepEqual(newlyChecked(bodyBefore(history, { body: tier1, editedAt: at(31) }, true)!, tier1), [{ id: 'sweep-tier1' }]);
+  // GitHub can store the body with CRLF line endings.
+  assert.equal(bodyBefore([edit(tier1.replace(/\n/g, '\r\n'), 31), edit(unchecked, 30)], { body: tier1, editedAt: at(31) }, true), unchecked);
+  // Edits made before the history is read: U, A, AB, A. The first webhook still pairs A with U.
+  const later = [edit(tier1, 34), edit(both, 33), edit(tier1, 31), edit(unchecked, 30)];
+  assert.equal(bodyBefore(later, { body: tier1, editedAt: at(31) }, true), unchecked);
+  // The edit, or the one before it, past this page: read the next one.
+  assert.equal(bodyBefore([edit(both, 33)], { body: tier1, editedAt: at(31) }, false), undefined);
+  assert.equal(bodyBefore([edit(both, 33), edit(tier1, 31)], { body: tier1, editedAt: at(31) }, false), undefined);
+  // Not in the whole history, or the issue's first body.
+  assert.equal(bodyBefore([edit(both, 33)], { body: tier1, editedAt: at(31) }, true), null);
+  assert.equal(bodyBefore([edit(tier1, 31)], { body: tier1, editedAt: at(31) }, true), null);
 });
