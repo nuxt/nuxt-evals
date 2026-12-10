@@ -20,17 +20,26 @@ test('each drifted field is confirmed by the bills', () => {
 test('a field the calls did not weigh on stays unconfirmed, even when the total matches one row', () => {
   // Two uncached calls billed at input 4: only the catalog row matches the
   // totals, but nothing says which cache read rate is right.
-  const uncached = { input: 5000, output: 1, cacheRead: 0, cacheWrite: 0 };
+  const uncached = { input: 5000, output: 0, cacheRead: 0, cacheWrite: 0 };
   const calls = [uncached, uncached].map((tokens) => ({ tokens, billed: priceCall(tokens, doubled) }));
   assert.deepEqual(confirmFields(calls, intro, doubled).fields, { input: 'catalog', output: 'unconfirmed', cacheRead: 'unconfirmed' });
 });
 
-test('a cache rate within the tolerance of the total stays unconfirmed', () => {
-  // A cache hit too small to move the total past 2% either way.
-  const tiny = { input: 2500, output: 12, cacheRead: 30, cacheWrite: 0 };
-  const cacheOnly = { ...intro, cacheRead: 0.3 };
-  const calls = [{ tokens: tiny, billed: priceCall(tiny, intro) }];
-  assert.deepEqual(confirmFields(calls, intro, cacheOnly).fields, { cacheRead: 'unconfirmed' });
+test('a gap of a few tokens is still confirmed', () => {
+  // Real bills from 2026-12-10: 3 uncached input tokens moved the total by
+  // 0.000006, and a cache read rate of 0.1 against 0.2 by 1.8%.
+  const sol = { input: 2, output: 20, cacheRead: 0.4, cacheWrite: 5 };
+  const solCalls = [
+    { tokens: { input: 3, output: 303, cacheRead: 0, cacheWrite: 4858 }, billed: 0.030362 },
+    { tokens: { input: 3, output: 303, cacheRead: 4858, cacheWrite: 0 }, billed: 0.0080152 },
+  ];
+  assert.deepEqual(confirmFields(solCalls, sol, { ...sol, input: 4 }).fields, { input: 'catalog' });
+  const argon = { input: 4, output: 20, cacheRead: 0.1, cacheWrite: 0 };
+  const argonCalls = [
+    { tokens: { input: 5390, output: 495, cacheRead: 0, cacheWrite: 0 }, billed: 0.03146 },
+    { tokens: { input: 2054, output: 495, cacheRead: 3336, cacheWrite: 0 }, billed: 0.0187832 },
+  ];
+  assert.deepEqual(confirmFields(argonCalls, argon, { ...argon, cacheRead: 0.2 }).fields, { cacheRead: 'catalog' });
 });
 
 test('mixed rates are found, and bills at no mix confirm nothing', () => {
@@ -44,8 +53,12 @@ test('mixed rates are found, and bills at no mix confirm nothing', () => {
 });
 
 test('rounding in the reported cost still confirms', () => {
-  const billed = Number(priceCall(cold, intro).toFixed(6));
-  assert.deepEqual(confirmFields([{ tokens: cold, billed }], intro, doubled).fields.input, 'ours');
+  // 0.0005484925 at the catalog rate, reported to nine decimals.
+  const tokens = { ...warm, cacheRead: 2449 };
+  const catalog = { ...intro, cacheRead: 0.1325 };
+  const billed = Number(priceCall(tokens, catalog).toFixed(9));
+  assert.notEqual(billed, priceCall(tokens, catalog));
+  assert.equal(confirmFields([{ tokens, billed }], intro, catalog).fields.cacheRead, 'catalog');
 });
 
 test('usage maps to priced token kinds, reasoning as output', () => {

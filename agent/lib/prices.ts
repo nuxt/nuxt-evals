@@ -19,15 +19,21 @@ export interface BilledCall {
   billed: number;
 }
 
-/** Rounding in the reported cost, and nothing more. */
-const TOLERANCE = 0.02;
+/**
+ * Float error, and nothing more. The gateway reports the exact cost to nine
+ * decimals or more (0.002283336 for DeepSeek, 0.0187832 for 2,054 input, 495
+ * output and 3,336 cache read tokens of Gemini 4 Argon), so a few tokens at
+ * the wrong rate are enough to rule a row out. 2% used to hide a cache read
+ * rate that was off by half and 3 input tokens at twice the rate.
+ */
+const TOLERANCE = 1e-6;
 
 const KINDS: Array<keyof Rates> = ['input', 'output', 'cacheRead', 'cacheWrite'];
 
 export const priceCall = (tokens: Rates, rates: Rates) =>
   (tokens.input * rates.input + tokens.output * rates.output + tokens.cacheRead * rates.cacheRead + tokens.cacheWrite * rates.cacheWrite) / 1_000_000;
 
-const matches = (expected: number, billed: number) => Math.abs(expected - billed) <= Math.max(billed * TOLERANCE, 2e-7);
+const matches = (expected: number, billed: number) => Math.abs(expected - billed) <= Math.max(billed * TOLERANCE, 1e-9);
 
 /**
  * Which rate billing confirms for each field where `ours` and `catalog`
