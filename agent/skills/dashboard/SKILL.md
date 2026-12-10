@@ -33,7 +33,15 @@ git rebase origin/main
 pnpm run test:cost
 ```
 
-On a conflict, run `git rebase --abort` and report it instead. Push with the GitHub tool, in exactly this form:
+`agent-results.json` conflicts whenever main exported since the branch's last sweep. It is built from `results/`, and the sweep exports it again before it commits, so keep main's copy and go on, as often as the rebase stops on it:
+
+```bash
+git checkout --ours agent-results.json
+git add agent-results.json
+GIT_EDITOR=true git rebase --continue
+```
+
+During a rebase, `--ours` is main. Don't run the export yourself here: the sweep checks the pull request before any of its code runs. On a conflict in any other file, run `git rebase --abort` and report it instead. Push with the GitHub tool, in exactly this form:
 
 ```bash
 git push --no-follow-tags --force-with-lease origin HEAD:refs/heads/agent/add-<name>
