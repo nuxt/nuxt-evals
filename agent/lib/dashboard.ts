@@ -80,8 +80,11 @@ export interface DashboardState {
   tier1: Array<{ name: string; evals: number; missing: string[] }>;
   /** How many models a tier-1 smoke run covers. */
   smokeModels: number;
-  /** Open registration pull requests. */
-  registrations: Array<{ number: number; title: string }>;
+  /**
+   * Open registration pull requests, with the evals each model they add has
+   * no result for. `missing` is null when the refresh could not tell.
+   */
+  registrations: Array<{ number: number; title: string; missing: Record<string, string[]> | null }>;
   /** `pnpm run prices --json`: rows that differ from the gateway catalog. null when the catalog could not be read. */
   prices: PriceCheck | null;
   /** What is running right now, or null. */
@@ -128,6 +131,16 @@ export function passProgress(log: string): { started: number; finished: number; 
   return { started, finished: results.length, passed: results.filter((line) => line.startsWith('✓')).length };
 }
 
+/** What a registration still lacks, after its box label. Nothing when the refresh could not tell. */
+function registrationProgress(missing: Record<string, string[]> | null, plural: (count: number, word: string) => string): string {
+  if (missing === null) return '';
+  const left = Object.entries(missing).filter(([, evals]) => evals.length > 0);
+  if (left.length === 0) return ', every eval has a result';
+  const several = Object.keys(missing).length > 1;
+  return `, ${left.map(([name, evals]) =>
+    `${several ? `\`${name}\` ` : ''}${plural(evals.length, 'eval')} without a result${evals.length <= 4 ? `: ${evals.join(', ')}` : ''}`).join('; ')}`;
+}
+
 export function renderDashboard(state: DashboardState): string {
   const box = (id: string, label: string) => ` - [ ] <!-- ${id} -->${label} \`${id}\``;
   const total = state.tier1.reduce((sum, { evals }) => sum + evals, 0);
@@ -146,7 +159,7 @@ export function renderDashboard(state: DashboardState): string {
   const registrations = state.registrations.length === 0
     ? 'No registration pull request is open.'
     // GitHub renders `#<n>` with the pull request's title, so the label doesn't repeat it.
-    : state.registrations.map(({ number }) => box(`sweep-pr-${number}`, `Sweep #${number}`)).join('\n');
+    : state.registrations.map(({ number, missing }) => box(`sweep-pr-${number}`, `Sweep #${number}${registrationProgress(missing, plural)}`)).join('\n');
 
   return [
     DASHBOARD_MARKER,

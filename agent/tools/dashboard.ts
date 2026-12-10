@@ -2,7 +2,7 @@ import { defineTool } from 'eve/tools';
 import { z } from 'zod';
 import { DASHBOARD_MARKER, DASHBOARD_TITLE, renderDashboard, runningLine, type DashboardState, type PriceCheck } from '../lib/dashboard';
 import { BASE_BRANCH, githubApi, REPOSITORY } from '../lib/github';
-import { OPEN_POLICY, run, syncBase } from '../lib/sandbox';
+import { OPEN_POLICY, run, syncBase, type Runner } from '../lib/sandbox';
 import { environment } from '../sandbox/sandbox';
 
 interface Issue { number: number; body: string | null; html_url: string; pull_request?: unknown }
@@ -16,7 +16,7 @@ export default defineTool({
   async execute({ running }, ctx) {
     const sandbox = await ctx.getSandbox(environment);
     await sandbox.setNetworkPolicy(OPEN_POLICY);
-    await syncBase(sandbox, BASE_BRANCH);
+    const base = await syncBase(sandbox, BASE_BRANCH);
     const tsx = 'node_modules/.bin/tsx scripts/sweep.ts plan --json';
     const plan = JSON.parse(await run(sandbox, tsx)) as { experiments: DashboardState['tier1'] };
     const smoke = JSON.parse(await run(sandbox, `${tsx} --smoke`)) as { experiments: unknown[] };
@@ -26,9 +26,10 @@ export default defineTool({
       .catch(() => null);
 
     const pulls = await githubApi<Pull[]>('GET', `/repos/${REPOSITORY}/pulls?state=open&per_page=100`);
-    const registrations = pulls
-      .filter((pull) => pull.head.repo?.full_name === REPOSITORY && pull.head.ref.startsWith('agent/add-'))
-      .map(({ number, title }) => ({ number, title }));
+    const registrations = [];
+    for (const { number, title } of pulls.filter((pull) => pull.head.repo?.full_name === REPOSITORY && pull.head.ref.startsWith('agent/add-'))) {
+      registrations.push({ number, title, missing: await registrationMissing(sandbox, base, number) });
+    }
 
     const issues = await githubApi<Issue[]>('GET', `/repos/${REPOSITORY}/issues?state=open&per_page=100`);
     const existing = issues.find((issue) => !issue.pull_request && issue.body?.includes(DASHBOARD_MARKER));
@@ -48,8 +49,40 @@ export default defineTool({
       issue: issue.number,
       url: issue.html_url,
       tier1Evals: plan.experiments.reduce((sum, { evals }) => sum + evals, 0),
-      registrations: registrations.map(({ number }) => number),
+      registrations: registrations.map(({ number, missing }) => ({ number, missing })),
       priceDrift: prices === null ? 'catalog unreadable' : prices.drift.map(({ name }) => name),
     };
   },
 });
+
+/**
+ * The evals each model a registration adds has no result for. main's `sweep
+ * plan` runs on main's evals, with only the pull request's experiment files
+ * and results copied into a scratch worktree, so none of the pull request's
+ * code runs. A branch behind main then counts the evals it has not run yet.
+ * null when it cannot tell, like when an experiment is not a plain config.
+ */
+async function registrationMissing(sandbox: Runner, base: string, number: number): Promise<Record<string, string[]> | null> {
+  const dir = `/tmp/registration-${number}`;
+  try {
+    await run(sandbox, `git fetch -q origin refs/pull/${number}/head`);
+    const head = (await run(sandbox, 'git rev-parse FETCH_HEAD')).trim();
+    const names = (await run(sandbox, `git diff --name-only --diff-filter=A ${base}...${head} -- experiments/`))
+      .split('\n').filter(Boolean).map((path) => path.replace(/^experiments\/(.*)\.ts$/, '$1'));
+    if (names.length === 0 || names.some((name) => !/^[\w.-]+$/.test(name))) return null;
+    const paths = [];
+    for (const name of names) {
+      paths.push(`experiments/${name}.ts`);
+      if ((await sandbox.run({ command: `git cat-file -e ${head}:results/${name}` })).exitCode === 0) paths.push(`results/${name}`);
+    }
+    await sandbox.run({ command: `git worktree remove --force ${dir}` });
+    await run(sandbox, `git worktree prune && git worktree add -q --detach ${dir} ${base} && git -C ${dir} checkout -q ${head} -- ${paths.join(' ')}`);
+    const plan = JSON.parse(await run(sandbox, `root=$PWD && cd ${dir} && "$root/node_modules/.bin/tsx" "$root/scripts/sweep.ts" plan ${names.join(' ')} --registration --json`)) as
+      { experiments: Array<{ name: string; missing: string[] }> };
+    return Object.fromEntries(names.map((name) => [name, plan.experiments.find((experiment) => experiment.name === name)?.missing ?? []]));
+  } catch {
+    return null;
+  } finally {
+    await Promise.resolve(sandbox.run({ command: `git worktree remove --force ${dir}` })).catch(() => undefined);
+  }
+}
