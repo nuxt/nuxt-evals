@@ -215,9 +215,11 @@ async function finish(ctx: WorkflowStepToolContext, prepared: Prepared) {
   if (previous.exitCode === 0) return report({ board: '', promoted: '' });
 
   // Nothing new in results/, from this call or an earlier one that failed
-  // before committing: there is nothing to export.
+  // before committing: there is nothing to export for tier 1. A registration
+  // still exports, since a rebase keeps main's agent-results.json, which lacks
+  // its models even when the branch's results are complete.
   const fresh = (await run(sandbox, 'git status --porcelain -- results')).trim();
-  if (!fresh) return { committed: null, board: '', promoted: '', pushTo: null, reason: 'No new results to commit. Evals still missing are listed in `incomplete`.' };
+  if (!fresh && !prepared.pullRequest) return { committed: null, board: '', promoted: '', pushTo: null, reason: 'No new results to commit. Evals still missing are listed in `incomplete`.' };
 
   // The export needs the pull request's display name, price and tier, so it
   // runs on its tree, after agent-eval and its token are gone. Results are

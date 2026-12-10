@@ -33,7 +33,7 @@ git rebase origin/main
 pnpm run test:cost
 ```
 
-`agent-results.json` conflicts whenever main exported since the branch's last sweep. It is built from `results/`, and the sweep exports it again before it commits, so keep main's copy and go on, as often as the rebase stops on it:
+`agent-results.json` conflicts whenever main exported since the branch's last sweep. It is built from `results/`, and the sweep of a registration always exports it again, so keep main's copy and go on, as often as the rebase stops on it:
 
 ```bash
 git checkout --ours agent-results.json
