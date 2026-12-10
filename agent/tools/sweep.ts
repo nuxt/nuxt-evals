@@ -222,7 +222,13 @@ async function finish(ctx: WorkflowStepToolContext, prepared: Prepared) {
   // before committing: there is nothing to export for tier 1. A registration
   // still exports, since a rebase keeps main's agent-results.json, which lacks
   // its models even when the branch's results are complete.
-  const fresh = (await run(sandbox, 'git status --porcelain -- results')).trim();
+  // Only results of experiments this tree registers: syncBase keeps all of
+  // results/, so a registration swept here earlier, and never merged, would
+  // otherwise ride along in a tier-1 commit. The pull request's experiment
+  // files are in place by now, and its head adds no others.
+  const swept = (await run(sandbox, 'for file in experiments/*.ts; do name=$(basename "$file" .ts); [ -d "results/$name" ] && echo "results/$name"; done; true'))
+    .split('\n').filter(Boolean).join(' ');
+  const fresh = swept ? (await run(sandbox, `git status --porcelain -- ${swept}`)).trim() : '';
   if (!fresh && !prepared.pullRequest) return { committed: null, board: '', promoted: '', pushTo: null, reason: 'No new results to commit. Evals still missing are listed in `incomplete`.' };
 
   // The export needs the pull request's display name, price and tier, so it
@@ -236,7 +242,7 @@ async function finish(ctx: WorkflowStepToolContext, prepared: Prepared) {
   await run(sandbox, 'pnpm run test:cost');
   const board = exported.slice(Math.max(0, exported.indexOf('Model  '))).trim();
 
-  await run(sandbox, 'git add results agent-results.json scripts/tier-one.ts');
+  await run(sandbox, `git add ${swept} agent-results.json scripts/tier-one.ts`);
   const staged = await sandbox.run({ command: 'git diff --cached --quiet' });
   if (staged.exitCode === 0) return { committed: null, board, promoted, pushTo: null };
 
