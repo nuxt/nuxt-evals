@@ -94,7 +94,7 @@ function assertPlainConfig(name: string): string {
 }
 
 function assertNames(list: readonly string[]) {
-  const bad = list.filter((name) => !/^[\w.-]+$/.test(name));
+  const bad = list.filter((name) => !/^\w[\w.-]*$/.test(name));
   if (bad.length > 0) throw new Error(`Not experiment names: ${bad.join(' ')}`);
 }
 
@@ -233,7 +233,7 @@ function verifyPr() {
     const [, mode, , , status] = meta.split(' ');
     return { mode, status, path: renamed ?? path };
   });
-  const added = new Set(files.filter(({ status, path }) => status === 'A' && /^experiments\/[\w.-]+\.ts$/.test(path)).map(({ path }) => path.slice('experiments/'.length, -'.ts'.length)));
+  const added = new Set(files.filter(({ status, path }) => status === 'A' && /^experiments\/\w[\w.-]*\.ts$/.test(path)).map(({ path }) => path.slice('experiments/'.length, -'.ts'.length)));
   // Prices are numbers and names are plain strings: a value that could call
   // anything is not a row.
   const ROW = /^ {2}'[\w.-]+': (\{( \w+: \d+(\.\d+)?,?)+ \}|'[^'\\]*'|null),$/;
@@ -244,7 +244,7 @@ function verifyPr() {
       continue;
     }
     if (path === 'README.md' && status === 'M') continue;
-    if (/^experiments\/[\w.-]+\.ts$/.test(path) && status === 'A') continue;
+    if (/^experiments\/\w[\w.-]*\.ts$/.test(path) && status === 'A') continue;
     if (path === 'agent-results.json' && status === 'M') continue;
     const result = path.match(/^results\/([\w.-]+)\/[\w.:-]+\/[\w.-]+\/[\w.-]+\.json$/);
     if (result && added.has(result[1]) && status === 'A') continue;
