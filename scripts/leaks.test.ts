@@ -70,3 +70,14 @@ test('skips a summary it cannot read', () => {
   assert.deepEqual(markLeaks(root).map((leak) => leak.path), [leaked]);
   assert.equal(readFileSync(join(broken, 'summary.json'), 'utf-8'), '{ not json');
 });
+
+test('reads quoted clones and nested model directories', () => {
+  const root = mkdtempSync(join(tmpdir(), 'leaks-'));
+  const dir = join(root, 'grok-4.7', 'xai', '2026-11-16T10-54-38.610Z', 'quoted');
+  mkdirSync(join(dir, 'run-1'), { recursive: true });
+  writeFileSync(join(dir, 'run-1', 'transcript.json'), JSON.stringify({ command: 'git clone --depth 1 "https://github.com/nuxt/nuxt-evals.git" /tmp/x' }));
+  writeFileSync(join(dir, 'summary.json'), JSON.stringify({ totalRuns: 1 }));
+
+  assert.deepEqual(markLeaks(root).map((leak) => leak.path), [dir]);
+  assert.equal(read(dir).valid, false);
+});

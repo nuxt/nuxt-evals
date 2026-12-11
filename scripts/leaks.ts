@@ -26,7 +26,8 @@ const REPOSITORY = String.raw`(?:nuxt|vercel)\/nuxt-evals`;
  */
 const LEAKS = [
   new RegExp(String.raw`${REPOSITORY}\/(?:[^\s"'\\]{0,60}\/)?evals\b`),
-  new RegExp(String.raw`clone[^\n"]{0,80}${REPOSITORY}`),
+  // A quoted URL is escaped as \" in transcript.json.
+  new RegExp(String.raw`clone(?:\\"|[^\n"]){0,80}${REPOSITORY}`),
   /\bEVAL\.tsx?\b/,
 ];
 
@@ -61,33 +62,39 @@ const directories = (path: string) => existsSync(path)
   : [];
 
 /**
+ * Every directory under an experiment that holds a `summary.json`, so both
+ * `<timestamp>/<eval>` and the `<model>/<timestamp>/<eval>` layout agent-eval
+ * writes for model arrays are scanned.
+ */
+function resultDirs(dir: string): string[] {
+  if (existsSync(join(dir, 'summary.json'))) return [dir];
+  return directories(dir).filter((entry) => !entry.startsWith('run-')).flatMap((entry) => resultDirs(join(dir, entry)));
+}
+
+/**
  * Marks every result with a leaked run as invalid and returns them. A result
  * already marked invalid is left alone.
  */
 export function markLeaks(resultsDir: string, experiments?: readonly string[]): Leak[] {
   const leaks: Leak[] = [];
   for (const experiment of experiments ?? directories(resultsDir)) {
-    for (const timestamp of directories(join(resultsDir, experiment))) {
-      for (const evalName of directories(join(resultsDir, experiment, timestamp))) {
-        const path = join(resultsDir, experiment, timestamp, evalName);
-        const summaryPath = join(path, 'summary.json');
-        if (!existsSync(summaryPath)) continue;
-        let summary: { valid?: boolean; invalidReason?: string } | null = null;
-        try {
-          summary = JSON.parse(readFileSync(summaryPath, 'utf-8'));
-        } catch {
-          // Export skips a summary it can't read, so a malformed one never
-          // blocks the others here either.
-        }
-        if (!summary || typeof summary !== 'object' || summary.valid === false) continue;
-        const leak = findLeak(path);
-        if (!leak) continue;
-        summary.valid = false;
-        summary.invalidReason = `${leak.run} read the eval repository (${leak.match})`;
-        // Same format agent-eval writes.
-        writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
-        leaks.push({ path, ...leak });
+    for (const path of resultDirs(join(resultsDir, experiment))) {
+      const summaryPath = join(path, 'summary.json');
+      let summary: { valid?: boolean; invalidReason?: string } | null = null;
+      try {
+        summary = JSON.parse(readFileSync(summaryPath, 'utf-8'));
+      } catch {
+        // Export skips a summary it can't read, so a malformed one never
+        // blocks the others here either.
       }
+      if (!summary || typeof summary !== 'object' || summary.valid === false) continue;
+      const leak = findLeak(path);
+      if (!leak) continue;
+      summary.valid = false;
+      summary.invalidReason = `${leak.run} read the eval repository (${leak.match})`;
+      // Same format agent-eval writes.
+      writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
+      leaks.push({ path, ...leak });
     }
   }
   return leaks;
