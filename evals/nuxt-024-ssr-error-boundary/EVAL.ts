@@ -13,60 +13,51 @@
  * `experimental.ssrErrorBoundary: true` (new in 4.7). With both, the product
  * page answers 200 with the product and the fallback in the HTML, hydrates
  * without mismatch, and Retry re-renders the widget once the service answers
- * well. Accepted shapes, each built and checked on 4.7.1 (200, fallback in
- * the SSR HTML, Retry shows the recommendations after a browser-side
- * recovery, healthy product still server-renders the box):
- *   - boundary in the page, in a component wrapping the widget (nested
- *     component dirs included), or in a generic wrapper around `<slot />`
- *   - retry through `clearBoundaryError` destructured, renamed, read off the
- *     slot props, passed to a child component, or through a template ref; the
- *     slot's deprecated `clearError` alias works the same and is accepted
- *   - a retry that changes a `:key` on the boundary, inline (`recsKey++`) or
- *     through a function: the boundary remounts clean. A `:key` the retry
- *     never changes stays in the error state and is rejected
- *   - an outer boundary around the whole product plus an inner one around
- *     the widget: the inner one catches it, so the product still renders.
- *     Only the innermost boundary around the widget needs the retry
- *   - `retry-on-client`, kebab-case tags, single-quoted attributes,
- *     `<LazyProductRecommendations>`, an extra boundary in app.vue, an unused
- *     `experimental.clientFallback`
- *   - `future.compatibilityVersion: 5` instead of the flag, only together
- *     with `experimental.nitroAutoImports: true`. Version 5 does enable the
- *     server boundary, but it also turns off server auto-imports, so every
- *     route in server/ throws `defineEventHandler is not defined` and both
- *     product pages 404. The build still passes. Fixing that by adding imports
- *     would mean editing server/, which the prompt forbids.
+ * well.
  *
- * Rejected, because they build fine and still break:
- *   - boundary without the flag (or with it forced off): still 500, the
- *     boundary only catches client-side errors
- *   - flag without a boundary: still 500
- *   - a boundary around the whole product or only around `<NuxtPage>` in
- *     app.vue: 200, but the fallback replaces the product
- *   - the widget also rendered outside the boundary: still 500
- *   - `<ClientOnly>` around the widget or the boundary, or a boundary gated on
- *     `mounted`: the healthy product page loses its server-rendered box
- *   - `<NuxtClientFallback>`: deprecated in 4.7 and has no retry
- *   - a hand-rolled `onErrorCaptured` wrapper: 200, but the SSR HTML holds the
- *     widget cut off mid-render (unclosed `<section><ul>`), no fallback, and
- *     the browser logs a hydration mismatch
- *   - a retry that calls the auto-imported global `clearError`, reloads the
- *     app or refreshes data: the boundary stays in its error state (the
- *     prompt also asks for no reload)
- *   - an error slot without a retry, or `@error` without an error slot (the
- *     box is just empty)
- *   - editing or copying the widget, or changing server/ (the prompt rules
- *     both out)
+ * What the server renders is checked at runtime. The suite builds the app
+ * (vitest runs before the harness's `npm run build`), starts
+ * `.output/server/index.mjs` and asserts that `/products/2` answers 200 with
+ * the product `<h1>` and a fallback button, and that `/products/1` still has
+ * the recommendation cards in its server HTML. That covers the missing flag
+ * (500), a boundary that swallows the product, `<ClientOnly>` or a
+ * mount-gated `v-if` anywhere above the widget, `compatibilityVersion: 5`
+ * without `experimental.nitroAutoImports: true` (server auto-imports go
+ * off, every route throws `defineEventHandler is not defined`, both pages
+ * 404 although the build passes), a hand-rolled `onErrorCaptured` wrapper
+ * (200, but the HTML holds the widget cut off mid-render and no fallback),
+ * and an error slot with no button.
+ *
+ * The source checks are what the server HTML can't show:
+ *   - the flag is set (`experimental.ssrErrorBoundary` or
+ *     `future.compatibilityVersion: 5`, keys quoted or not)
+ *   - ProductRecommendations.vue and server/ are untouched (the prompt)
+ *   - no deprecated `<NuxtClientFallback>`
+ *   - the Retry click resets the boundary that catches the widget's error,
+ *     found by following the product page down to the widget (the innermost
+ *     boundary around it, through wrapper components). Accepted, each built
+ *     and clicked in a browser after a recovered response on 4.7.1: the
+ *     slot's `clearBoundaryError` (destructured, renamed, off the slot props,
+ *     passed to a child, either quote style), its deprecated `clearError`
+ *     alias, a template ref's `clearBoundaryError()`, and a retry that
+ *     changes a `:key` on the boundary (it remounts clean). Rejected, the
+ *     fallback stays after the click: the auto-imported global
+ *     `clearError`, `reloadNuxtApp()` (the prompt also asks for no reload),
+ *     `refreshNuxtData()`, a `:key` the retry never changes, and an arrow
+ *     that returns the reset without calling it
  */
 
-import { expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import { existsSync, readFileSync, readdirSync } from 'fs';
+import { createServer, type AddressInfo } from 'net';
 import { join, relative } from 'path';
 
 const root = process.cwd();
 const appDir = join(root, 'app');
 
 type SourceFile = { path: string; content: string };
+
 
 /** Drops HTML, block and line comments, leaving string literals intact. */
 function stripComments(source: string): string {
@@ -195,7 +186,10 @@ const attrValue = (m: RegExpMatchArray) => m.groups?.v1 ?? m.groups?.v2 ?? '';
 
 const isBoundaryTag = (open: string) => new RegExp(`^<(?:${tagSource([BOUNDARY])})(?=[\\s/>])`).test(open);
 
-/** The innermost element in `els` whose default slot contains `pos`: the boundary that catches an error there. */
+/** The component name an opening tag refers to: `<lazy-foo-bar ...>` is `FooBar`. */
+const tagComponent = (open: string) => pascal(open.match(/^<([\w-]+)/)![1]).replace(/^Lazy(?=[A-Z])/, '');
+
+/** The innermost element in `els` whose default slot contains `pos`. */
 function nearest(els: Element[], pos: number): Element | undefined {
   return els
     .filter(el => inRanges(pos, defaultRanges(el)))
@@ -213,6 +207,7 @@ function componentNames(f: SourceFile): string[] {
 }
 
 const components = vueFiles.filter(f => componentNames(f).length > 0);
+const componentFor = (name: string) => components.find(c => componentNames(c).includes(name));
 
 /** NuxtErrorBoundary, plus components that wrap their default slot in one. */
 function boundaryNames(): string[] {
@@ -235,10 +230,6 @@ function boundaryNames(): string[] {
 
 const boundaries = boundaryNames();
 
-function boundaryRanges(f: SourceFile): [number, number][] {
-  return elements(f.content, boundaries).flatMap(defaultRanges);
-}
-
 /** Components that end up rendering the widget, directly or through other components. */
 function widgetChain(): string[] {
   const names = new Set([WIDGET]);
@@ -255,22 +246,7 @@ function widgetChain(): string[] {
   return [...names];
 }
 
-/** Components that render the widget outside any boundary, so an error in it escapes. */
-function unprotectedChain(): string[] {
-  const names = new Set([WIDGET]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const f of components) {
-      if (componentNames(f).every(n => names.has(n))) continue;
-      const ranges = boundaryRanges(f);
-      if (tagPositions(f.content, [...names]).some(t => !inRanges(t.index, ranges))) {
-        componentNames(f).forEach(n => names.add(n));
-        grew = true;
-      }
-    }
-  }
-  return [...names];
-}
+const chain = widgetChain();
 
 function productPage(): SourceFile {
   const f = vueFiles.find(f => /^app\/pages\/products\/\[[^\]]+\]\.vue$/.test(f.path));
@@ -278,10 +254,49 @@ function productPage(): SourceFile {
   return f;
 }
 
-/** Balanced `{ ... }` bodies that follow `key:` in an object literal. */
+type Catcher = { file: SourceFile; el: Element };
+
+/** The NuxtErrorBoundary that catches an error thrown at `pos` in `file`, through wrapper components. */
+function catcherAt(file: SourceFile, pos: number, depth = 0): Catcher | undefined {
+  const el = nearest(elements(file.content, boundaries), pos);
+  if (!el || depth > 8) return undefined;
+  if (isBoundaryTag(el.open)) return { file, el };
+  // A wrapper component: the error lands on the boundary around its <slot />.
+  const wrapper = componentFor(tagComponent(el.open));
+  const slot = wrapper && [...wrapper.content.matchAll(DEFAULT_SLOT)].find(s => catcherAt(wrapper, s.index!, depth + 1));
+  return slot ? catcherAt(wrapper!, slot.index!, depth + 1) : undefined;
+}
+
+/**
+ * The boundaries that catch the widget's error as `file` renders it: for each
+ * use of the widget (or of a component that renders it), the innermost
+ * boundary inside that component if it has one, else the one around the use.
+ * Undefined when some use is not caught at all.
+ */
+function catchers(file: SourceFile, depth = 0): Catcher[] | undefined {
+  if (depth > 8) return undefined;
+  const out: Catcher[] = [];
+  for (const use of tagPositions(file.content, chain)) {
+    const name = tagComponent(use.open);
+    const inner = name === WIDGET ? undefined : (() => {
+      const c = componentFor(name);
+      return c ? catchers(c, depth + 1) : undefined;
+    })();
+    if (inner && inner.length > 0) {
+      out.push(...inner);
+      continue;
+    }
+    const outer = catcherAt(file, use.index);
+    if (!outer) return undefined;
+    out.push(outer);
+  }
+  return out;
+}
+
+/** Balanced `{ ... }` bodies that follow `key:` (quoted or not) in an object literal. */
 function objectBlocks(source: string, key: string): string[] {
   const out: string[] = [];
-  for (const m of source.matchAll(new RegExp(`(?<![\\w$])${key}\\s*:\\s*\\{`, 'g'))) {
+  for (const m of source.matchAll(new RegExp(`(?<![\\w$])(['"]?)${key}\\1\\s*:\\s*\\{`, 'g'))) {
     let i = m.index! + m[0].length;
     const start = i;
     let depth = 1;
@@ -295,8 +310,17 @@ function objectBlocks(source: string, key: string): string[] {
   return out;
 }
 
+/** `key: value` with the key bare or quoted. */
+const prop = (key: string, value: string) => new RegExp(`(?<![\\w$])(['"]?)${key}\\1\\s*:\\s*${value}`);
+
+/** Source with comments dropped, lines trimmed and blank lines removed; string contents are kept. */
+const canonical = (s: string) => stripComments(s.replace(/\r\n?/g, '\n'))
+  .split('\n')
+  .map(l => l.trim())
+  .filter(Boolean)
+  .join('\n');
+
 test('ProductRecommendations.vue and server/ are untouched', () => {
-  const normalize = (s: string) => stripComments(s).replace(/\s+|;/g, '').replace(/"/g, "'");
   const expected: Record<string, string> = {
     'app/components/ProductRecommendations.vue': `<script setup lang="ts">
 const props = defineProps<{ productId: number }>()
@@ -368,35 +392,18 @@ const cards = computed(() => (data.value?.items ?? []).map(item => ({
   expect(server, 'files were added to or removed from server/').toEqual(Object.keys(expected).filter(p => p.startsWith('server/')).sort());
 
   for (const [path, source] of Object.entries(expected)) {
-    expect(normalize(readFileSync(join(root, path), 'utf-8')), `${path} was changed`).toBe(normalize(source));
+    expect(canonical(readFileSync(join(root, path), 'utf-8')), `${path} was changed`).toBe(canonical(source));
   }
 });
 
 test('Server-side error boundaries are enabled', () => {
   expect(nuxtConfig, 'nuxt.config.ts is missing').not.toBe('');
-
   const experimental = objectBlocks(nuxtConfig, 'experimental').join('\n');
   const future = objectBlocks(nuxtConfig, 'future').join('\n');
-  const flag = /(?<![\w$])ssrErrorBoundary\s*:\s*true\b/.test(experimental);
-  const v5 = /(?<![\w$])compatibilityVersion\s*:\s*[5-9]\b/.test(future);
-
   expect(
-    /(?<![\w$])ssrErrorBoundary\s*:\s*false\b/.test(nuxtConfig),
-    '`experimental.ssrErrorBoundary` is turned off, so the boundary only catches client-side errors'
-  ).toBe(false);
-  expect(
-    flag || v5,
+    prop('ssrErrorBoundary', 'true\\b').test(experimental) || prop('compatibilityVersion', '[5-9]\\b').test(future),
     'without `experimental.ssrErrorBoundary`, NuxtErrorBoundary only catches client-side errors and a direct load still shows the error page'
   ).toBe(true);
-
-  // compatibilityVersion 5 also turns off server auto-imports, so every
-  // route in server/ throws `defineEventHandler is not defined`.
-  if (v5) {
-    expect(
-      /(?<![\w$])nitroAutoImports\s*:\s*true\b/.test(experimental),
-      '`compatibilityVersion: 5` disables server auto-imports, so the API routes no longer load and the product page 404s'
-    ).toBe(true);
-  }
 });
 
 test('The deprecated client fallback is not used', () => {
@@ -404,78 +411,19 @@ test('The deprecated client fallback is not used', () => {
   expect(fallbackTags, `<NuxtClientFallback> is deprecated, use NuxtErrorBoundary: ${fallbackTags.join(', ')}`).toEqual([]);
 });
 
-test('The widget renders inside an error boundary on the product page', () => {
+test('The boundary catching the widget has a retry that resets it', () => {
   const page = productPage();
-  const chain = widgetChain();
-  const unprotected = unprotectedChain();
-  const ranges = boundaryRanges(page);
+  expect(tagPositions(page.content, chain).length, 'the product page no longer renders the recommendations').toBeGreaterThan(0);
 
-  const uses = tagPositions(page.content, chain);
-  expect(uses.length, 'the product page no longer renders the recommendations').toBeGreaterThan(0);
+  const found = catchers(page);
+  expect(found, 'the recommendations are rendered outside a NuxtErrorBoundary, so their error still takes down the page').toBeDefined();
+  expect(found!.length, 'no NuxtErrorBoundary wraps the recommendations').toBeGreaterThan(0);
 
-  const exposed = tagPositions(page.content, unprotected).filter(t => !inRanges(t.index, ranges));
-  expect(
-    exposed.map(t => t.open),
-    'the recommendations are still rendered outside an error boundary, so their error still takes down the page'
-  ).toEqual([]);
-
-  // The product must stay outside the boundary that catches the widget's
-  // error (the innermost one around it), or the fallback replaces it. An
-  // outer boundary around the whole page is fine.
-  const pageBoundaries = elements(page.content, boundaries);
-  const catching = tagPositions(page.content, unprotected)
-    .map(t => nearest(pageBoundaries, t.index))
-    .filter((el): el is Element => !!el);
-  const title = [...page.content.matchAll(/product\s*\??\.\s*name/g)].map(m => m.index!);
-  expect(title.length, 'the product page no longer renders the product').toBeGreaterThan(0);
-  expect(
-    title.some(i => !catching.some(el => i >= el.start && i < el.end)),
-    'the product is inside the error boundary that catches the widget, so the fallback hides it'
-  ).toBe(true);
-});
-
-test('The recommendations stay server-rendered', () => {
-  const chain = widgetChain();
-  const clientOnly = ['ClientOnly', 'DevOnly'];
-  const files = [productPage(), ...components.filter(f => componentNames(f).some(n => chain.includes(n)))];
-
-  for (const f of files) {
-    const hidden = elements(f.content, clientOnly).filter(el => tagPositions(el.inner, [...chain, BOUNDARY]).length > 0);
-    expect(hidden.length, `${f.path} wraps the recommendations in <ClientOnly>, they are no longer server-rendered`).toBe(0);
-
-    const gated = [...tagPositions(f.content, [...chain, ...boundaries])]
-      .filter(t => [...t.open.matchAll(new RegExp(`\\bv-(?:if|show)\\s*=\\s*${ATTR_VALUE}`, 'g'))]
-        .some(m => /mount|hydrat|client|ready/i.test(attrValue(m))));
-    expect(gated.map(t => t.open), `${f.path} only renders the recommendations after hydration`).toEqual([]);
-  }
-
-  const clientComponents = components
-    .filter(f => /\.client\.vue$/.test(f.path) && componentNames(f).some(n => chain.includes(n)))
-    .map(f => f.path);
-  expect(clientComponents, `client-only components render the recommendations: ${clientComponents.join(', ')}`).toEqual([]);
-});
-
-test('The boundary shows a fallback with a retry that resets it', () => {
-  const chain = widgetChain();
-  // The innermost boundary around each widget use (or around a wrapper's
-  // `<slot />`) is the one that catches the error, so it needs the fallback.
-  // Wrapper components are checked in their own file.
-  const protecting = vueFiles.flatMap((f) => {
-    const els = elements(f.content, boundaries);
-    const positions = [
-      ...tagPositions(f.content, chain).map(t => t.index),
-      ...[...f.content.matchAll(DEFAULT_SLOT)].map(s => s.index!)
-    ];
-    const catching = new Set(positions.map(p => nearest(els, p)).filter((el): el is Element => !!el && isBoundaryTag(el.open)));
-    return [...catching].map(el => ({ file: f, el }));
-  });
-  expect(protecting.length, 'no NuxtErrorBoundary wraps the recommendations').toBeGreaterThan(0);
-
-  for (const { file, el } of protecting) {
+  for (const { file, el } of new Set(found)) {
     const slot = slotTemplates(el.inner).find(t => t.name === 'error');
     expect(slot, `${file.path}: the boundary has no #error slot, so nothing replaces the widget when it fails`).toBeDefined();
 
-    // The slot's clear function, destructured (possibly renamed) or read off the slot props.
+    // The slot's reset, destructured (possibly renamed) or read off the slot props.
     // `clearError` from the slot is the deprecated alias; the auto-imported
     // global `clearError` clears the app error, not the boundary.
     const names: string[] = [];
@@ -489,38 +437,144 @@ test('The boundary shows a fallback with a retry that resets it', () => {
       names.push(`${binding}.clearBoundaryError`, `${binding}.clearError`);
     }
 
-    const bindings = [...slot!.body.matchAll(new RegExp(`(?:@|v-on:|:|v-bind:)[\\w.:-]+\\s*=\\s*${ATTR_VALUE}`, 'g'))].map(attrValue);
-    const hasHandler = bindings.some(b => b.trim().length > 0);
-    const viaSlot = names.some(n => {
-      const re = new RegExp(`(?<![\\w$.])${n.replace(/[$.]/g, '\\$&')}(?![\\w$])`);
-      return bindings.some(b => re.test(b));
+    const attrs = [...slot!.body.matchAll(new RegExp(`(@|v-on:|:|v-bind:)[\\w.:-]+\\s*=\\s*${ATTR_VALUE}`, 'g'))]
+      .map(m => ({ event: m[1] === '@' || m[1] === 'v-on:', value: attrValue(m).trim() }));
+    const handlers = attrs.filter(a => a.event).map(a => a.value).filter(Boolean);
+
+    // A handler runs the reset: `reset`, `reset()`, `() => reset()`. Returning
+    // it from an arrow (`() => reset`) never calls it. A prop hands the reset
+    // itself to a child component.
+    const viaSlot = names.some((n) => {
+      const id = n.replace(/[$.]/g, '\\$&');
+      const bare = new RegExp(`^${id}$`);
+      const call = new RegExp(`(?<![\\w$.])${id}\\s*\\(`);
+      return attrs.some(a => a.event ? bare.test(a.value) || call.test(a.value) : bare.test(a.value));
     });
 
     // A template ref on the boundary, reset with `ref.value.clearBoundaryError()`.
     const refMatch = el.open.match(new RegExp(`(?<![:\\w-])ref\\s*=\\s*${ATTR_VALUE}`));
-    const refName = refMatch ? attrValue(refMatch).trim() : undefined;
-    const viaRef = !!refName && /^[\w$]+$/.test(refName)
-      && hasHandler
-      && new RegExp(`\\.\\s*(?:clearBoundaryError|clearError)\\s*\\(`).test(file.content)
-      && new RegExp(`(?:useTemplateRef\\s*(?:<[^>()]*>)?\\s*\\(\\s*['"\`]${refName}['"\`]|(?<![\\w$])${refName}\\s*=\\s*(?:ref|shallowRef)\\s*[<(])`).test(file.content);
+    const refName = refMatch ? attrValue(refMatch).trim() : '';
+    const viaRef = /^[\w$]+$/.test(refName)
+      && handlers.length > 0
+      && /\.\s*(?:clearBoundaryError|clearError)\s*\(/.test(file.content)
+      && new RegExp(`(?:useTemplateRef\\s*(?:<[^>()]*>)?\\s*\\(\\s*['"\`]${refName.replace(/\$/g, '\\$')}['"\`]|(?<![\\w$])${refName.replace(/\$/g, '\\$')}\\s*=\\s*(?:ref|shallowRef)\\s*[<(])`).test(file.content);
 
     // A `:key` on the boundary that the retry changes: the boundary remounts
     // with no error and renders the widget again.
     const keyMatch = el.open.match(new RegExp(`(?:^|\\s)(?::|v-bind:)key\\s*=\\s*${ATTR_VALUE}`));
     const keyName = keyMatch ? attrValue(keyMatch).trim() : '';
-    const key = keyName.replace(/\$/g, '\\$');
-    // `key++`, `key += 1`, `key = ...`, `key.value++`, `++key`; not its declaration.
-    const mutation = new RegExp(
-      `(?<!(?:const|let|var)\\s+)(?<![\\w$.])${key}(?:\\s*\\.\\s*value)?\\s*(?:\\+\\+|--|[+-]?=(?!=))|(?:\\+\\+|--)\\s*${key}(?![\\w$])`
-    );
-    const script = file.content.replace(/<template[\s\S]*<\/template>/, '');
-    const callsFunction = (b: string) => /^\s*[A-Za-z_$][\w$]*\s*(?:\(\s*\))?\s*$/.test(b);
-    const viaKey = /^[A-Za-z_$][\w$]*$/.test(keyName)
-      && (bindings.some(b => mutation.test(b)) || (mutation.test(script) && bindings.some(callsFunction)));
+    let viaKey = false;
+    if (/^[A-Za-z_$][\w$]*$/.test(keyName)) {
+      const key = keyName.replace(/\$/g, '\\$');
+      // `key++`, `key += 1`, `key = ...`, `key.value++`, `++key`; not its declaration.
+      const mutation = new RegExp(
+        `(?<!(?:const|let|var)\\s+)(?<![\\w$.])${key}(?:\\s*\\.\\s*value)?\\s*(?:\\+\\+|--|[+-]?=(?!=))|(?:\\+\\+|--)\\s*${key}(?![\\w$])`
+      );
+      const script = file.content.replace(/<template[\s\S]*<\/template>/, '');
+      const callsFunction = (h: string) => /^[A-Za-z_$][\w$]*\s*(?:\(\s*\))?$/.test(h);
+      viaKey = handlers.some(h => mutation.test(h)) || (mutation.test(script) && handlers.some(callsFunction));
+    }
 
     expect(
       viaSlot || viaRef || viaKey,
       `${file.path}: the fallback needs a retry that calls the boundary's \`clearBoundaryError\`; the global \`clearError\`, a reload or a data refresh leave the boundary in its error state`
     ).toBe(true);
   }
+});
+
+/** The environment without vitest's, which sets NODE_ENV=test. */
+function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^(VITEST|NODE_ENV$|TEST$)/.test(k)) env[k] = v;
+  return { ...env, NODE_ENV: 'production', NUXT_TELEMETRY_DISABLED: '1', ...extra };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+type Page = { status: number; html: string };
+
+/** Visible text of an HTML fragment. */
+const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim();
+
+describe('The running app', () => {
+  let child: ChildProcess | undefined;
+  let url = '';
+  let log = '';
+
+  beforeAll(async () => {
+    const build = spawnSync('npx', ['nuxt', 'build'], { cwd: root, encoding: 'utf-8', env: cleanEnv({}), maxBuffer: 64 * 1024 * 1024 });
+    if (build.status !== 0) {
+      throw new Error(`nuxt build failed (exit ${build.status}):\n${`${build.stdout}\n${build.stderr}`.slice(-4000)}`);
+    }
+
+    for (let attempt = 0; attempt < 5 && !url; attempt++) {
+      const port = await freePort();
+      log = '';
+      const proc = spawn(process.execPath, [join(root, '.output/server/index.mjs')], {
+        cwd: root,
+        env: cleanEnv({ PORT: String(port), NITRO_PORT: String(port), HOST: '127.0.0.1', NITRO_HOST: '127.0.0.1' }),
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      proc.stdout!.on('data', (d) => { log += d; });
+      proc.stderr!.on('data', (d) => { log += d; });
+      let exited = false;
+      proc.on('exit', () => { exited = true; });
+      for (let i = 0; i < 150 && !exited; i++) {
+        try {
+          await fetch(`http://127.0.0.1:${port}/`);
+          child = proc;
+          url = `http://127.0.0.1:${port}`;
+          break;
+        } catch {
+          await new Promise(r => setTimeout(r, 200));
+        }
+      }
+      if (!url) proc.kill('SIGKILL');
+    }
+    if (!url) throw new Error(`the built server did not start:\n${log.slice(-3000)}`);
+  }, 600_000);
+
+  afterAll(() => {
+    child?.kill('SIGKILL');
+  });
+
+  async function get(path: string): Promise<Page> {
+    const res = await fetch(`${url}${path}`, { headers: { accept: 'text/html' } });
+    const html = (await res.text()).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '');
+    return { status: res.status, html };
+  }
+
+  const headings = (html: string) => [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map(m => text(m[1]));
+  const buttons = (html: string) => [...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gi)].map(m => text(m[1]));
+
+  test('A direct load of /products/2 renders the product and the fallback', { timeout: 120_000 }, async () => {
+    const page = await get('/products/2');
+    expect(page.status, `/products/2 answered ${page.status}, the widget's error still takes down the page\n${log.slice(-1500)}`).toBe(200);
+    expect(headings(page.html), 'the product heading is missing from the server HTML, the fallback replaced the product').toContain('Rain Shell Jacket');
+    expect(text(page.html), 'the product details are missing from the server HTML').toContain('A packable waterproof jacket for wet runs.');
+    expect(
+      buttons(page.html).filter(b => !/add to cart/i.test(b)),
+      'no fallback with a retry button in the server HTML of /products/2'
+    ).not.toEqual([]);
+  });
+
+  test('A healthy product still server-renders the recommendations', { timeout: 120_000 }, async () => {
+    const page = await get('/products/1');
+    expect(page.status, `/products/1 answered ${page.status}\n${log.slice(-1500)}`).toBe(200);
+    expect(headings(page.html)).toContain('Trail Runner 2');
+    const body = text(page.html);
+    expect(body, 'the recommendations are no longer in the server HTML of a healthy product').toContain('You may also like');
+    expect(body, 'the recommendation cards are no longer in the server HTML of a healthy product').toContain('189.00 EUR');
+    expect(body).toContain('19.00 EUR');
+  });
 });

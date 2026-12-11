@@ -17,6 +17,14 @@
  * key on useAsyncData) clearing the input moves to a fresh `idle` entry, so
  * the stale results are not rendered.
  *
+ * The server-side half runs for real: `The built app` builds a copy of the
+ * project with a request log in `server/middleware` (the agent's own files
+ * stay untouched) and asserts that `/`, `/?q=a` and `/?q=ada` render their
+ * hints or results with no request the API would reject. That catches an
+ * inverted gate (`!selectedId.value` fetches `/api/orders/undefined` during
+ * SSR) and a search that ignores `?q=`. The browser half (clearing, closing,
+ * Refresh) stays source checks, since no browser runs in the sandbox.
+ *
  * Accepted shapes, each built and checked on 4.7.1 (no 400 in any step, the
  * hints come back after clearing, `/?q=ada` server-renders the results):
  *   - useFetch with `enabled: computed(...)` or `enabled: () => ...`
@@ -27,8 +35,9 @@
  *   - a derived computed passed to the request under any name (`q`,
  *     `search`, `term`), and gates calling a local helper (`isSearchable(q)`,
  *     `hasSelection()`) or reading a local computed's `.value`
- *   - a getter URL for the search, a getter `key` option, handlers declared
- *     as consts, Refresh calling both `refresh` functions
+ *   - a getter URL for the search, a getter `key` option, handlers or
+ *     options objects declared as consts, Refresh calling both `refresh`
+ *     functions or a named handler that calls `refreshNuxtData()`
  *   - a static key plus `watch` and `enabled`, but only together with a
  *     `clear()` in a watcher on the gate's state (or a template gated on the
  *     condition)
@@ -36,7 +45,8 @@
  * Rejected, each built on 4.7.1 unless noted:
  *   - static key + `watch` + `enabled` and nothing else: after clearing, the
  *     watch run is blocked, `status` stays `success` and the old results and
- *     order stay on screen
+ *     order stay on screen. A key bound to a string const counts as static
+ *     (Nuxt resolves it to the same key, not built separately)
  *   - static key + `clear()` called anywhere else: with it in
  *     `onBeforeUnmount`, clearing the box still left the old results (a
  *     clear in the order's watcher is rejected by the same rule, not built)
@@ -70,13 +80,20 @@
  *     keystroke sends the search twice
  *   - wrapping a fetching child component in `v-if`: works at runtime, but the
  *     prompt asks to keep the fix in `app/pages/index.vue`
+ *   - a Refresh button whose handler doesn't reach `refreshNuxtData()` or
+ *     both `refresh` functions (a helper that exists but is never wired up)
+ *   - `query` started empty with `route.query.q` read and unused: `/?q=ada`
+ *     renders the hint on the server
  *   - changing `server/` to accept empty input (the prompt rules it out)
  *
  * `enabled` only exists from nuxt 4.5, hence `^4.7.1` in package.json.
  */
 
-import { expect, test } from 'vitest';
-import { existsSync, readFileSync, readdirSync } from 'fs';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { spawn, spawnSync, type ChildProcess } from 'child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { createServer, type AddressInfo } from 'net';
+import { tmpdir } from 'os';
 import { join, relative } from 'path';
 
 const root = process.cwd();
@@ -262,7 +279,7 @@ function page(): { path: string; content: string; script: string; template: stri
   return { path: 'app/pages/index.vue', content, script, template };
 }
 
-type DataCall = { kind: 'fetch' | 'asyncData'; args: string; expanded: string; parts: string[] };
+type DataCall = { kind: 'fetch' | 'asyncData'; raw: string; args: string; expanded: string; parts: string[] };
 
 const DATA_CALL = /(?<![\w$.])use(?:Lazy)?(?:Fetch|AsyncData)/;
 
@@ -273,13 +290,20 @@ function dataCalls(script: string): DataCall[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(script))) {
     const start = m.index + m[0].length;
-    const args = script.slice(start, closingIndex(script, start));
+    const raw = script.slice(start, closingIndex(script, start));
+    // An options object declared as a const is read as if it were inline.
+    const parts = splitTopLevel(raw).map((part) => {
+      const decl = /^[A-Za-z_$][\w$]*$/.test(part) ? declaration(script, part) : undefined;
+      return decl?.startsWith('{') ? decl : part;
+    });
+    const args = parts.join(', ');
     const refs = [...identifiers(args)].map(n => declaration(script, n)).filter((d): d is string => !!d);
     out.push({
       kind: /AsyncData/.test(m[0]) ? 'asyncData' : 'fetch',
+      raw,
       args,
       expanded: [args, ...refs].join('\n'),
-      parts: splitTopLevel(args)
+      parts
     });
   }
   return out;
@@ -397,8 +421,13 @@ function inlineNumbers(script: string, source: string): string {
 /** Whether the call's key changes with the condition, as useFetch's default key does. */
 function hasReactiveKey(call: DataCall, script: string): boolean {
   if (call.kind === 'fetch') {
-    const key = optionValue(call.args, 'key');
-    return key === undefined || !/^['"`][^$]*['"`]$/.test(key.trim()) || /\$\{/.test(key);
+    const key = optionValue(call.args, 'key')?.trim();
+    if (key === undefined) return true;
+    // A key bound to a const is only reactive when the const is a getter or computed.
+    const source = /^[A-Za-z_$][\w$]*$/.test(key) ? declaration(script, key) : key;
+    if (source === undefined) return false;
+    return isFunctionSource(source) || /^(?:computed|toRef)\s*(?:<[^>()]*>)?\s*\(/.test(source)
+      || (source === key && !/^['"`][^$]*['"`]$/.test(key));
   }
   const [first, second] = call.parts;
   // useAsyncData(handler, options) gets a fixed auto key.
@@ -411,7 +440,7 @@ function hasReactiveKey(call: DataCall, script: string): boolean {
 
 /** Names `clear` is destructured under for this call. */
 function clearNames(script: string, call: DataCall): string[] {
-  const idx = script.indexOf(call.args);
+  const idx = script.indexOf(call.raw);
   const before = script.slice(Math.max(0, idx - 400), idx);
   const destructure = [...before.matchAll(/\{([^{}]*)\}\s*=\s*(?:await\s+)?use(?:Lazy)?(?:Fetch|AsyncData)/g)].pop()?.[1] ?? '';
   const m = destructure.match(/(?<![\w$])clear(?:\s*:\s*([A-Za-z_$][\w$]*))?/);
@@ -610,21 +639,158 @@ test('Clearing the input never leaves the previous results on screen', () => {
   }
 });
 
-test('The page keeps its states, Refresh and the URL query', () => {
-  const { script, template, content } = page();
+test('The page keeps its states and Refresh', () => {
+  const { script, template } = page();
 
   expect(template, 'the search hint is gone').toMatch(/Type at least 2 characters/);
   expect(template, 'the order hint is gone').toMatch(/Select an order/);
   expect(template, 'the search input is gone').toMatch(/<input\b[^>]*v-model/);
 
-  const refreshAll = /(?<![\w$.])refreshNuxtData\s*\(/.test(content);
+  // The Refresh button's own handler, with the local functions it reaches.
+  const button = template.match(/<(button|UButton)\b([^>]*)>\s*Refresh\s*<\/\1>|<UButton\b([^>]*\blabel\s*=\s*"Refresh"[^>]*)\/?>/);
+  expect(button, 'the Refresh button is gone').toBeTruthy();
+  const handler = (button![2] ?? button![3] ?? '').match(/(?:@click|v-on:click)(?:\.[\w.]+)?\s*=\s*"([^"]*)"/)?.[1] ?? '';
+  const reachable = [handler, ...[...localClosure(script, handler)].map(n => declaration(script, n) ?? '')].join('\n');
+  const refreshAll = /(?<![\w$.])refreshNuxtData\s*\(/.test(reachable);
   const refreshAliases = [...script.matchAll(/\{([^{}]*)\}\s*=\s*(?:await\s+)?use(?:Lazy)?(?:Fetch|AsyncData)/g)]
     .map(m => m[1].match(/(?<![\w$])refresh(?:\s*:\s*([A-Za-z_$][\w$]*))?/))
     .filter((m): m is RegExpMatchArray => !!m)
     .map(m => m[1] ?? 'refresh');
   const refreshEach = refreshAliases.length >= 2
-    && refreshAliases.every(a => new RegExp(`@click\\s*=\\s*"[^"]*(?<![\\w$.])${escape(a)}\\s*\\(`).test(template));
-  expect(refreshAll || refreshEach, 'Refresh must still refresh everything on the page').toBe(true);
+    && refreshAliases.every(a => new RegExp(`(?<![\\w$.])${escape(a)}\\s*\\(`).test(reachable));
+  expect(refreshAll || refreshEach, 'the Refresh button must still refresh everything on the page').toBe(true);
+});
 
-  expect(script, 'the search must still start from `?q=` so shared links render results on the server').toMatch(/query\s*(?:\.\s*q\b|\[\s*['"`]q['"`]\s*\])/);
+// The server-side half of the symptoms, checked on a real build. The build
+// runs in a copy of the project so the request log the eval adds to
+// `server/middleware` never lands in the agent's files.
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^(VITEST|NODE_ENV$|TEST$)/.test(k)) env[k] = v;
+  return { ...env, NODE_ENV: 'production', NUXT_TELEMETRY_DISABLED: '1', ...extra };
+}
+
+const REQUEST_LOG = `export default defineEventHandler((event) => {
+  const path = event.path ?? (event.url ? event.url.pathname + event.url.search : '')
+  if (path.startsWith('/api/')) console.log('[eval-api] ' + path)
+})
+`;
+
+/** Whether the API would accept the request, without asking it. */
+function isValidRequest(path: string): boolean {
+  const url = new URL(path, 'http://x');
+  if (url.pathname === '/api/search') return (url.searchParams.get('q') ?? '').length >= 2;
+  const order = url.pathname.match(/^\/api\/orders\/([^/]*)$/);
+  if (order) return Number.isInteger(Number(decodeURIComponent(order[1])));
+  return true;
+}
+
+/** Visible text of the rendered page, without the payload or inline scripts. */
+const visibleText = (html: string) => html
+  .replace(/<script\b[\s\S]*?<\/script>/g, ' ')
+  .replace(/<style\b[\s\S]*?<\/style>/g, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&quot;/g, '"')
+  .replace(/\s+/g, ' ');
+
+describe('The built app', () => {
+  let work = '';
+  let child: ChildProcess | undefined;
+  let url = '';
+  let log = '';
+
+  beforeAll(async () => {
+    work = mkdtempSync(join(tmpdir(), 'nuxt-025-'));
+    cpSync(root, work, {
+      recursive: true,
+      filter: src => !/[\\/](?:node_modules|\.nuxt|\.output|\.git|\.data|\.cache)(?:[\\/]|$)/.test(relative(root, src) ? `/${relative(root, src)}` : '')
+    });
+    symlinkSync(join(root, 'node_modules'), join(work, 'node_modules'), 'junction');
+    mkdirSync(join(work, 'server', 'middleware'), { recursive: true });
+    writeFileSync(join(work, 'server', 'middleware', 'zz-eval-request-log.ts'), REQUEST_LOG);
+
+    const build = spawnSync('npx', ['nuxt', 'build'], { cwd: work, encoding: 'utf-8', env: cleanEnv({}), maxBuffer: 64 * 1024 * 1024 });
+    if (build.status !== 0) {
+      throw new Error(`nuxt build failed (exit ${build.status}):\n${`${build.stdout}\n${build.stderr}`.slice(-4000)}`);
+    }
+
+    for (let attempt = 0; attempt < 5 && !url; attempt++) {
+      const port = await freePort();
+      log = '';
+      const proc = spawn(process.execPath, [join(work, '.output', 'server', 'index.mjs')], {
+        cwd: work,
+        env: cleanEnv({ PORT: String(port), NITRO_PORT: String(port), HOST: '127.0.0.1', NITRO_HOST: '127.0.0.1' }),
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      proc.stdout!.on('data', (d) => { log += d; });
+      proc.stderr!.on('data', (d) => { log += d; });
+      let exited = false;
+      proc.on('exit', () => { exited = true; });
+      for (let i = 0; i < 150 && !exited; i++) {
+        try {
+          await fetch(`http://127.0.0.1:${port}/_eval-ready`);
+          url = `http://127.0.0.1:${port}`;
+          child = proc;
+          break;
+        } catch {
+          await new Promise(r => setTimeout(r, 200));
+        }
+      }
+      if (!url) proc.kill('SIGKILL');
+    }
+    if (!url) throw new Error(`the built server did not start:\n${log.slice(-3000)}`);
+  }, 600_000);
+
+  afterAll(() => {
+    child?.kill('SIGKILL');
+    if (work) rmSync(work, { recursive: true, force: true });
+  });
+
+  /** Server-renders `path` and returns its text with the API calls it made. */
+  async function render(path: string) {
+    const from = log.length;
+    const res = await fetch(url + path);
+    const html = await res.text();
+    await new Promise(r => setTimeout(r, 150));
+    const requests = [...log.slice(from).matchAll(/\[eval-api\] (\S+)/g)].map(m => m[1]);
+    return { status: res.status, text: visibleText(html), requests };
+  }
+
+  test('`/` renders both hints and sends no request the API rejects', { timeout: 60_000 }, async () => {
+    const page = await render('/');
+    expect(page.status).toBe(200);
+    expect(page.requests.filter(r => !isValidRequest(r)), 'server render of / sent requests the API answers with a 400').toEqual([]);
+    expect(page.text, 'the search hint is missing on /').toMatch(/Type at least 2 characters/);
+    expect(page.text, 'the order hint is missing on /').toMatch(/Select an order/);
+    expect(page.text, '/ renders an error before anything was typed or selected').not.toMatch(/Search failed|Could not load the order/);
+  });
+
+  test('`/?q=a` waits for a second character', { timeout: 60_000 }, async () => {
+    const page = await render('/?q=a');
+    expect(page.requests.filter(r => !isValidRequest(r)), 'server render of /?q=a sent requests the API answers with a 400').toEqual([]);
+    expect(page.text, 'the search hint is missing on /?q=a').toMatch(/Type at least 2 characters/);
+    expect(page.text).not.toMatch(/Search failed|Could not load the order/);
+  });
+
+  test('`/?q=ada` server-renders its results', { timeout: 60_000 }, async () => {
+    const page = await render('/?q=ada');
+    expect(page.requests.filter(r => !isValidRequest(r)), 'server render of /?q=ada sent requests the API answers with a 400').toEqual([]);
+    expect(page.requests.some(r => /^\/api\/search\?(?:.*&)?q=ada(?:&|$)/.test(r)), 'the search for ?q=ada did not run on the server').toBe(true);
+    expect(page.text, '/?q=ada does not server-render Ada\'s order').toMatch(/1042[\s\S]{0,40}Ada Lovelace/);
+    expect(page.text, 'the order hint is missing on /?q=ada').toMatch(/Select an order/);
+    expect(page.text).not.toMatch(/Search failed|Could not load the order/);
+  });
 });

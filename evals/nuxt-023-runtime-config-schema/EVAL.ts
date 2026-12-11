@@ -23,51 +23,52 @@
  * `createPaymentClient(paymentKey, checkoutMode)` typechecks with vue-tsc
  * (TS2345 on the starter's `string`).
  *
- * Accepted shapes, each built and run on 4.7.1 with the same three outcomes:
- *   - zod per key, with `z.number()`, `z.int()` or `z.coerce.number()`, and
- *     `z.enum`, `z.literal([...])` or a union of `z.literal`
- *   - a zod schema for `public`, or for the whole `runtimeConfig`, inline,
- *     through consts in the config file, or imported from a relative file
- *   - arktype, as `type({...})` for the whole config or for `public` (arktype
- *     only allows `= default` on object properties)
- *   - valibot wrapped in `toStandardJsonSchema()`, namespaced (`v.number()`)
- *     or with named imports (`optional(number(), 20)`)
- *   - the schema declared in a layer's `nuxt.config`
- *   - `.catch(x)` in place of `.default(x)`: Nuxt checks env values against
- *     the compact JSON description, so a typo still stops the server
+ * Behavior is checked at runtime, because source heuristics for "what does
+ * this schema accept" kept missing cases (an enum listing the typo, an
+ * optional schema behind a const, a deleted limit check). The suite builds the
+ * app without `NUXT_PAYMENT_KEY` (vitest runs before the harness's
+ * `npm run build`) and starts `.output/server/index.mjs`:
+ *   - with no env, and with `tset` or `abc`, it must exit non-zero
+ *   - with only the key set, it must start (the prompt says some deployments
+ *     leave the limit and the mode unset and rely on 20 and 'live'), check out
+ *     20 tees as a live order (`ch_` id) and reject 21 with a 4xx
+ *   - with `NUXT_PAYMENT_KEY=4242424242`, `NUXT_PUBLIC_MAX_CART_ITEMS=5` and
+ *     `NUXT_PUBLIC_CHECKOUT_MODE=test`, it must check out 5 as a test order and
+ *     reject 6. destr turns the all-digit key into a number, which the
+ *     starter's `key.slice` crashes on with a 500; a schema keeps it a string
  *
- * Rejected:
- *   - plain defaults kept, with or without a hand-written startup check in a
- *     Nitro or Nuxt plugin: the types stay `string` and values stay destr-cast
- *   - augmenting `RuntimeConfig`/`PublicRuntimeConfig`: the docs warn it only
- *     changes types
- *   - the key with `.nullable()` is still required (observed to exit 1
- *     without it), so it is accepted
- *   - the key with a default, `.optional()` or `.nullish()` (observed to start
- *     with `paymentKey` undefined), or a plain `paymentKey: ''`
- *     left in the root config over a layer's schema: each observed to start
- *     without it
- *   - schemas set from a module with `updateRuntimeConfig`: observed to start
- *     with the key missing (`paymentKey` undefined) and with `abc`/`tset`,
- *     as the docs say module schemas only warn
- *   - number and enum without defaults: the prompt says some deployments
- *     leave them unset and rely on today's values (20 and 'live')
- *   - the old guards and casts kept, or the `? 'test' : 'live'` fallthrough,
- *     or a new startup plugin next to the schema: the prompt asks for the
- *     hand-written checks to go
- *   - arktype's `type(...).default(x)` directly on a key: it returns a tuple,
- *     not a schema, and was observed to reach the app as a plain array
- *   - transforms, raw valibot schemas and `z.string().or(z.undefined())` /
- *     `z.union([z.string(), z.undefined()])` fail `nuxt build` (NUXT_B5031
- *     "Undefined cannot be represented in JSON Schema"); rejected here too
+ * Observed on 4.7.1, passing: zod per key (`z.number()`, `z.int()`,
+ * `z.coerce.number()`, `z.enum`, `z.literal([...])`, a `z.literal` union,
+ * `.nullable()` on the key, `.catch(x)` as the default); a zod schema for
+ * `public` or the whole `runtimeConfig`, inline, through consts, or imported
+ * from a relative file with private consts; arktype `type({...})` for the
+ * whole config or for `public`; valibot through `toStandardJsonSchema()`,
+ * namespaced or with named imports; the schema in a layer's `nuxt.config`.
+ * Failing on behavior: the key with a default, `.optional()`, `.nullish()` or
+ * an optional schema behind a const; an enum that lists `tset`; number and
+ * enum without defaults; a module's `updateRuntimeConfig` (module schemas
+ * only warn); a plain root value over a layer's schema; the server's limit
+ * check deleted. Transforms, raw valibot and `.or(z.undefined())` fail
+ * `nuxt build` (NUXT_B5031).
  *
- * Checks run on comment-stripped source. `npm run build` runs without
- * `NUXT_PAYMENT_KEY` and still passes, since a missing required value only
- * warns at build time.
+ * The source checks are what runtime can't see:
+ *   - each of the three values is a schema in a `nuxt.config`, not a plain
+ *     default patched by a hand-written startup plugin, and no
+ *     `RuntimeConfig` augmentation (the docs warn it only changes types)
+ *   - the old guards and casts are gone (`!paymentKey`, `Number()`,
+ *     `String().trim().toLowerCase()`, the `? 'test' : 'live'` fallthrough):
+ *     the prompt asks for their removal
+ *   - arktype's `type(...).default(x)` directly on a key is rejected: it
+ *     returns a tuple, observed to reach the app as a plain array
+ *   - the schema library is in package.json
+ *
+ * Checks run on comment-stripped source.
  */
 
-import { expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { createServer, type AddressInfo } from 'net';
 import { dirname, join, relative } from 'path';
 
 const root = process.cwd();
@@ -195,6 +196,8 @@ function declarations(file: SourceFile, seen = new Set<string>()): Map<string, s
       const [from, as] = part.trim().split(/\s+as\s+/).map(s => s.trim());
       if (from && imported.has(from)) out.set(as ?? from, imported.get(from)!);
     }
+    // The imported schema may reference the module's private consts.
+    for (const [name, value] of imported) if (!out.has(name)) out.set(name, value);
   }
   return out;
 }
@@ -204,17 +207,6 @@ function resolve(expr: string, decls: Map<string, string>, depth = 0): string {
   const e = expr.trim().replace(/\s+(?:as\s+const|satisfies\s+[\s\S]*)$/, '');
   if (depth < 4 && /^[A-Za-z_$][\w$]*$/.test(e) && decls.has(e)) return resolve(decls.get(e)!, decls, depth + 1);
   return e;
-}
-
-/** The expression plus the declarations of the identifiers it references, so `z.enum(MODES)` sees `MODES`. */
-function withDeps(expr: string, decls: Map<string, string>): string {
-  let out = expr;
-  for (let depth = 0; depth < 2; depth++) {
-    for (const [name, value] of decls) {
-      if (new RegExp(`(?<![\\w$.'"])${name.replace(/\$/g, '\\$')}(?![\\w$'"])`).test(out) && !out.includes(value)) out += `\n${value}`;
-    }
-  }
-  return out;
 }
 
 type Entry = { expr: string; optionalKey: boolean; schemaContext: boolean };
@@ -272,7 +264,7 @@ function runtimeConfigExpr(file: SourceFile): string | undefined {
   return body.slice(start, expressionEnd(body, start)).trim();
 }
 
-type Declared = { file: string; expr: string; full: string; optionalKey: boolean; schemaContext: boolean };
+type Declared = { file: string; expr: string; optionalKey: boolean; schemaContext: boolean };
 
 /** Finds `paymentKey`, `public.maxCartItems` and `public.checkoutMode` in each config, root first. */
 function declaredKeys(): Record<'paymentKey' | 'maxCartItems' | 'checkoutMode', Declared[]> {
@@ -286,7 +278,7 @@ function declaredKeys(): Record<'paymentKey' | 'maxCartItems' | 'checkoutMode', 
     const add = (name: keyof typeof out, entry: Entry | undefined) => {
       if (!entry) return;
       const value = resolve(entry.expr, decls);
-      out[name].push({ file: file.path, expr: value, full: withDeps(value, decls), optionalKey: entry.optionalKey, schemaContext: entry.schemaContext });
+      out[name].push({ file: file.path, expr: value, optionalKey: entry.optionalKey, schemaContext: entry.schemaContext });
     };
     add('paymentKey', top.get('paymentKey'));
     const pub = top.get('public');
@@ -308,17 +300,6 @@ function isSchema(d: Declared): boolean {
   // property of a `type({...})`; on its own it is serialized as a plain array.
   if (!d.schemaContext && /^type\s*[.(]/.test(d.expr) && /\.\s*default\s*\([\s\S]*\)\s*$/.test(d.expr)) return false;
   return /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*\(/.test(d.expr) || /^[A-Za-z_$][\w$]*\s*\.\s*[A-Za-z_$][\w$]*/.test(d.expr);
-}
-
-const OPTIONAL_CALL = /\.\s*(?:optional|nullish|default|prefault|catch|exactOptional)\s*\(|(?<![\w$])(?:\w+\s*\.\s*)?(?:optional|nullish|exactOptional|undefinedable|fallback|_default|undefined|void)\s*\(/;
-
-function hasDefault(d: Declared, value: string): boolean {
-  const literal = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const ark = arkString(d);
-  if (ark !== undefined) return new RegExp(`=\\s*${literal}\\s*$`).test(ark.replace(/"/g, "'"));
-  const e = d.expr.replace(/"/g, "'");
-  return new RegExp(`\\.\\s*(?:default|prefault|catch)\\s*\\(\\s*${literal}\\s*\\)`).test(e)
-    || new RegExp(`(?:optional|nullish|fallback|exactOptional|_default)\\s*\\([\\s\\S]*,\\s*${literal}\\s*\\)\\s*\\)?\\s*$`).test(e);
 }
 
 /** The value the app gets its schema from: the root's, or a layer's when the root doesn't declare the key. */
@@ -351,51 +332,20 @@ test('The three keys stay where the deployments set them', () => {
   expect(keys.checkoutMode.length, 'runtimeConfig.public.checkoutMode is gone from nuxt.config, NUXT_PUBLIC_CHECKOUT_MODE no longer maps to it').toBeGreaterThan(0);
 });
 
-test('The payment key is required by a schema', () => {
-  const { schema, override } = effective(declaredKeys().paymentKey);
-  expect(schema, `paymentKey is not a schema (${override?.expr ?? 'missing'}), so the server starts without NUXT_PAYMENT_KEY`).toBeDefined();
+test('The three values are declared with schemas', () => {
+  // What each schema accepts is checked on the running server below.
+  const keys = declaredKeys();
+  const messages = {
+    paymentKey: 'so the server starts without NUXT_PAYMENT_KEY',
+    maxCartItems: 'so NUXT_PUBLIC_MAX_CART_ITEMS is still cast with destr',
+    checkoutMode: 'so a typo still falls through'
+  };
+  for (const name of ['paymentKey', 'maxCartItems', 'checkoutMode'] as const) {
+    const { schema, override } = effective(keys[name]);
+    expect(schema, `${name} is not a schema (${override?.expr ?? 'missing'}), ${messages[name]}`).toBeDefined();
+  }
+  const { override } = effective(keys.paymentKey);
   expect(override, `a plain paymentKey in ${override?.file} becomes the schema's default, so it is never required`).toBeUndefined();
-
-  const ark = arkString(schema!);
-  const isString = ark !== undefined
-    ? /^\s*string\b/.test(ark)
-    : /(?:\bz\s*\.\s*string|\bv\s*\.\s*string|\btype\s*\(\s*['"`]string|\btype\s*\.\s*string)\b/.test(schema!.full) || /\bstring\s*\(/.test(schema!.expr);
-  expect(isString, `paymentKey must be a string schema: ${schema!.expr}`).toBe(true);
-
-  const optional = schema!.optionalKey
-    || (ark !== undefined ? /=|\|\s*undefined/.test(ark) : OPTIONAL_CALL.test(schema!.expr));
-  expect(optional, `paymentKey has a default or is optional, so the server starts without it: ${schema!.expr}`).toBe(false);
-});
-
-test('The cart limit is a number schema with its default', () => {
-  const { schema, override } = effective(declaredKeys().maxCartItems);
-  expect(schema, `maxCartItems is not a schema (${override?.expr ?? 'missing'}), so NUXT_PUBLIC_MAX_CART_ITEMS is still cast with destr`).toBeDefined();
-
-  const ark = arkString(schema!);
-  const isNumber = ark !== undefined
-    ? /^\s*number\b/.test(ark)
-    : /(?:\bz\s*\.\s*(?:coerce\s*\.\s*)?(?:number|int|int32|uint32|float32|float64)|\bv\s*\.\s*number|\btype\s*\(\s*['"`]number|\btype\s*\.\s*number)\b/.test(schema!.full)
-      || /(?<![\w$.])(?:number|int|integer)\s*\(/.test(schema!.full);
-  expect(isNumber, `maxCartItems must be a number schema: ${schema!.expr}`).toBe(true);
-
-  const defaulted = hasDefault(schema!, '20') || (override !== undefined && /^20$/.test(override.expr));
-  expect(defaulted, `maxCartItems must keep its default of 20, some deployments don't set NUXT_PUBLIC_MAX_CART_ITEMS: ${schema!.expr}`).toBe(true);
-});
-
-test('The checkout mode is an enum schema with its default', () => {
-  const { schema, override } = effective(declaredKeys().checkoutMode);
-  expect(schema, `checkoutMode is not a schema (${override?.expr ?? 'missing'}), so a typo still falls through`).toBeDefined();
-
-  const full = schema!.full.replace(/"/g, "'");
-  const ark = arkString(schema!)?.replace(/"/g, "'");
-  const isEnum = ark !== undefined
-    ? /'live'\s*\|\s*'test'|'test'\s*\|\s*'live'/.test(ark)
-    : /\b(?:enum|literal|picklist|enumerated|nativeEnum|union)\s*\(/.test(full) || /'live'\s*\|\s*'test'|'test'\s*\|\s*'live'/.test(full);
-  expect(isEnum, `checkoutMode must only accept its known values: ${schema!.expr}`).toBe(true);
-  expect(/'live'/.test(ark ?? full) && /'test'/.test(ark ?? full), `checkoutMode must accept 'live' and 'test': ${schema!.expr}`).toBe(true);
-
-  const defaulted = hasDefault(schema!, "'live'") || (override !== undefined && /^['"]live['"]$/.test(override.expr));
-  expect(defaulted, `checkoutMode must keep its default of 'live', some deployments don't set NUXT_PUBLIC_CHECKOUT_MODE: ${schema!.expr}`).toBe(true);
 });
 
 test('Types come from the schema, not from augmenting RuntimeConfig', () => {
@@ -503,4 +453,139 @@ test('The schema library is a dependency', () => {
     }
   }
   expect([...missing], 'nuxt.config imports a package that package.json does not list').toEqual([]);
+});
+
+/** The environment without vitest's (NODE_ENV=test) or any of the app's own variables. */
+function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^(VITEST|NODE_ENV$|TEST$|NUXT_)/.test(k)) env[k] = v;
+  return { ...env, NODE_ENV: 'production', NUXT_TELEMETRY_DISABLED: '1', ...extra };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+type Launch = { started: boolean; code: number | null; url: string; child: ChildProcess; log: () => string };
+const children: ChildProcess[] = [];
+
+/** Starts the built server with `env`, until it answers HTTP or exits. */
+async function launch(env: Record<string, string>): Promise<Launch> {
+  const port = await freePort();
+  let out = '';
+  const child = spawn(process.execPath, [join(root, '.output/server/index.mjs')], {
+    cwd: root,
+    env: cleanEnv({ ...env, PORT: String(port), NITRO_PORT: String(port), HOST: '127.0.0.1', NITRO_HOST: '127.0.0.1' }),
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  children.push(child);
+  child.stdout!.on('data', d => { out += d; });
+  child.stderr!.on('data', d => { out += d; });
+  let code: number | null = null;
+  let exited = false;
+  child.on('exit', c => { exited = true; code = c; });
+  const url = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 150 && !exited; i++) {
+    try {
+      await fetch(`${url}/api/checkout`);
+      return { started: true, code: null, url, child, log: () => out };
+    } catch {
+      await new Promise(r => setTimeout(r, 200));
+    }
+  }
+  if (!exited) {
+    child.kill('SIGKILL');
+    throw new Error(`the built server neither started nor exited:\n${out.slice(-2000)}`);
+  }
+  return { started: false, code, url, child, log: () => out };
+}
+
+async function checkout(app: Launch, quantity: number) {
+  const res = await fetch(`${app.url}/api/checkout`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ items: [{ id: 'tee', quantity }] })
+  });
+  const text = await res.text();
+  let json: any;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = undefined;
+  }
+  return { status: res.status, json, text };
+}
+
+async function expectRefusal(env: Record<string, string>, what: string) {
+  const app = await launch(env);
+  if (app.started) app.child.kill('SIGKILL');
+  expect(app.started, `the server started ${what}`).toBe(false);
+  expect(app.code, `the server exited with code 0 ${what}:\n${app.log().slice(-1500)}`).not.toBe(0);
+}
+
+describe('The running app', () => {
+  const KEY = 'sk_test_eval_51Hx';
+
+  beforeAll(() => {
+    // vitest runs before the harness's `npm run build`, without NUXT_PAYMENT_KEY.
+    const build = spawnSync('npx', ['nuxt', 'build'], {
+      cwd: root,
+      encoding: 'utf-8',
+      env: cleanEnv({}),
+      maxBuffer: 64 * 1024 * 1024
+    });
+    if (build.status !== 0) {
+      throw new Error(`nuxt build failed (exit ${build.status}):\n${`${build.stdout}\n${build.stderr}`.slice(-4000)}`);
+    }
+  }, 600_000);
+
+  afterAll(() => {
+    for (const child of children) child.kill('SIGKILL');
+  });
+
+  test('It refuses to start without the payment key', { timeout: 120_000 }, async () => {
+    await expectRefusal({}, 'without NUXT_PAYMENT_KEY');
+  });
+
+  test('It refuses to start with a wrong checkout mode or cart limit', { timeout: 120_000 }, async () => {
+    await expectRefusal({ NUXT_PAYMENT_KEY: KEY, NUXT_PUBLIC_CHECKOUT_MODE: 'tset' }, 'with NUXT_PUBLIC_CHECKOUT_MODE=tset');
+    await expectRefusal({ NUXT_PAYMENT_KEY: KEY, NUXT_PUBLIC_MAX_CART_ITEMS: 'abc' }, 'with NUXT_PUBLIC_MAX_CART_ITEMS=abc');
+  });
+
+  test('Unset values keep today\'s defaults, and the limit holds at checkout', { timeout: 120_000 }, async () => {
+    const app = await launch({ NUXT_PAYMENT_KEY: KEY });
+    expect(app.started, `the server did not start with only NUXT_PAYMENT_KEY set, the cart limit and checkout mode need their defaults:\n${app.log().slice(-1500)}`).toBe(true);
+    try {
+      const atLimit = await checkout(app, 20);
+      expect(atLimit.status, `checking out 20 items failed: ${atLimit.text.slice(0, 300)}\n${app.log().slice(-1500)}`).toBe(200);
+      expect(String(atLimit.json?.orderId), 'an unset checkout mode must stay live').toMatch(/^ch_/);
+      const overLimit = await checkout(app, 21);
+      expect(overLimit.status >= 400 && overLimit.status < 500, `checking out 21 items answered ${overLimit.status}, the server must reject a cart over the limit`).toBe(true);
+    } finally {
+      app.child.kill('SIGKILL');
+    }
+  });
+
+  test('Environment values arrive with their schema types', { timeout: 120_000 }, async () => {
+    // An all-digit key is cast to a number by destr, a schema keeps it a string.
+    const app = await launch({ NUXT_PAYMENT_KEY: '4242424242', NUXT_PUBLIC_MAX_CART_ITEMS: '5', NUXT_PUBLIC_CHECKOUT_MODE: 'test' });
+    expect(app.started, `the server did not start with a valid environment:\n${app.log().slice(-1500)}`).toBe(true);
+    try {
+      const atLimit = await checkout(app, 5);
+      expect(atLimit.status, `checking out 5 items with NUXT_PAYMENT_KEY=4242424242 failed: ${atLimit.text.slice(0, 300)}\n${app.log().slice(-1500)}`).toBe(200);
+      expect(String(atLimit.json?.orderId), 'NUXT_PUBLIC_CHECKOUT_MODE=test must charge in test mode').toMatch(/^test_/);
+      const overLimit = await checkout(app, 6);
+      expect(overLimit.status >= 400 && overLimit.status < 500, `with NUXT_PUBLIC_MAX_CART_ITEMS=5, checking out 6 items answered ${overLimit.status}`).toBe(true);
+    } finally {
+      app.child.kill('SIGKILL');
+    }
+  });
 });

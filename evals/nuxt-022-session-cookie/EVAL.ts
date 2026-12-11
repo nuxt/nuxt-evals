@@ -27,6 +27,7 @@
  *     build restarted with its clock moved 6 days ahead still accepts the
  *     cookie, moved 7 days and 10 minutes ahead rejects it (a `--import`
  *     preload shifts `Date.now`, which iron uses to check the seal)
+ *   - a wrong password is refused, and that jar is not signed in afterwards
  *   - after `/api/logout` the cookie jar is signed out
  * Observed on 4.7.1: the reference, the `useSession` manager, guards in a
  * util (`requireAdmin`, `requireRole(event, 'admin')`, `assertAdmin(data)`),
@@ -38,7 +39,8 @@
  * logout that deletes the wrong cookie all fail on behavior.
  *
  * The source checks are what runtime can't see:
- *   - the helpers come from `nuxt/server`. h3's own `useSession`
+ *   - the helpers come from `nuxt/server` (named, aliased, or through
+ *     `import * as ns`). h3's own `useSession`
  *     (auto-imported without the import, or from 'h3') seals and expires
  *     correctly with its own password, but the docs say to import these from
  *     `nuxt/server` explicitly, and that knowledge is what this eval measures.
@@ -146,9 +148,10 @@ function matchBracket(source: string, open: number): number {
 
 type Call = { index: number; args: string };
 
-/** Every call of `name` (not a property access), with its argument source. */
+/** Every call of `name` (not a property access), with its argument source. `ns.name` for a namespace. */
 function calls(source: string, name: string): Call[] {
-  const re = new RegExp(`(?<![\\w$.])${esc(name)}\\s*(?:<(?:[^<>()]|<[^<>()]*>)*>)?\\s*\\(`, 'g');
+  const callee = name.split('.').map(esc).join('\\s*\\.\\s*');
+  const re = new RegExp(`(?<![\\w$.])${callee}\\s*(?:<(?:[^<>()]|<[^<>()]*>)*>)?\\s*\\(`, 'g');
   const out: Call[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(source))) {
@@ -180,9 +183,13 @@ function splitTop(source: string): string[] {
   return parts.map(p => p.trim()).filter(Boolean);
 }
 
-/** Local names bound to `names` by a value import from `module`. */
+/** Local names bound to `names` by a value import from `module`, including `ns.name` for `import * as ns`. */
 function importedAs(f: SourceFile, module: string, names: string[]): Map<string, string> {
   const out = new Map<string, string>();
+  const mod = module.replace(/[/]/g, '\\/');
+  for (const m of f.content.matchAll(new RegExp(`import\\s*\\*\\s*as\\s+([A-Za-z_$][\\w$]*)\\s*from\\s*['"]${mod}['"]`, 'g'))) {
+    for (const name of names) out.set(`${m[1]}.${name}`, name);
+  }
   const re = new RegExp(`import\\s*(?!type\\b)\\{([^}]*)\\}\\s*from\\s*['"]${module.replace(/[/]/g, '\\/')}['"]`, 'g');
   for (const m of f.content.matchAll(re)) {
     for (const part of m[1].split(',')) {
@@ -364,9 +371,9 @@ const sessionCalls: SessionCall[] = serverFiles.flatMap(file =>
   )
 );
 
-/** Drops `deriveSecret(...)` purposes and `process.env['NAME']` keys, which are not secrets. */
+/** Drops `deriveSecret(...)` purposes and bracketed keys like `config['sessionSecret']`, which are not secrets. */
 const withoutDeriveSecret = (s: string) => {
-  let out = s.replace(/\b(process\.env|import\.meta\.env)\s*\[\s*(['"`])[\w-]+\2\s*\]/g, '$1.NAME');
+  let out = s.replace(/(?<=[\w$)\]])\s*\[\s*(['"`])([\w$-]+)\1\s*\]/g, '.$2');
   for (let i = out.search(/\bderiveSecret\s*\(/); i !== -1; i = out.search(/\bderiveSecret\s*\(/)) {
     const open = out.indexOf('(', i);
     out = out.slice(0, i) + 'DERIVED' + out.slice(matchBracket(out, open));
@@ -447,7 +454,10 @@ test('The session is sealed by Nuxt, not hand-rolled', () => {
   ).map(f => f.path);
   expect(crypto, `Nuxt ships sealed sessions, hand-rolled signing is not the best practice the task asks for: ${crypto.join(', ')}`).toEqual([]);
 
-  const h3Imports = serverFiles.filter(f => importedAs(f, 'h3', SESSION_HELPERS).size > 0 || importedAs(f, '#imports', SESSION_HELPERS).size > 0).map(f => f.path);
+  // Named imports count as soon as they're imported; a namespace only when a helper is called on it.
+  const viaH3 = (f: SourceFile) => ['h3', '#imports'].some(mod => [...importedAs(f, mod, SESSION_HELPERS).keys()]
+    .some(local => !local.includes('.') || calls(f.content, local).length > 0));
+  const h3Imports = serverFiles.filter(viaH3).map(f => f.path);
   expect(h3Imports, `h3's session helpers are not Nuxt's, import them from \`nuxt/server\`: ${h3Imports.join(', ')}`).toEqual([]);
 
   // Without an import from nuxt/server, these names auto-import h3's own helpers.
@@ -731,6 +741,16 @@ describe('The running app', () => {
     await login(sneaky, MEMBER, { role: 'admin' });
     const sneakyStats = await sneaky.request('GET', '/api/admin/stats');
     expect(sneakyStats.status, 'a member who sends `role: "admin"` at sign-in gets the admin stats').not.toBe(200);
+  });
+
+  test('Wrong credentials are rejected', { timeout: 120_000 }, async () => {
+    const jar = new Jar(app.url);
+    const res = await jar.request('POST', '/api/login', { email: ADMIN.email, password: 'not-the-password' });
+    expect([400, 401, 403], `a wrong password got ${res.status} from /api/login`).toContain(res.status);
+    const me = await jar.request('GET', '/api/me');
+    expect(me.json?.user ?? null, 'a wrong password signs the user in on /api/me').toBeNull();
+    const stats = await jar.request('GET', '/api/admin/stats');
+    expect(stats.status, 'a wrong password gets the admin stats').not.toBe(200);
   });
 
   test('Forged and tampered cookies are rejected', { timeout: 120_000 }, async () => {
