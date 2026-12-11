@@ -58,3 +58,15 @@ test('only scans the experiments it is given', () => {
   assert.equal(read(dir).valid, undefined);
   assert.equal(markLeaks(root, ['grok-4.7']).length, 1);
 });
+
+test('skips a summary it cannot read', () => {
+  const root = mkdtempSync(join(tmpdir(), 'leaks-'));
+  const broken = result(root, 'broken', ['cat EVAL.ts']);
+  writeFileSync(join(broken, 'summary.json'), '{ not json');
+  const empty = result(root, 'empty', ['cat EVAL.ts']);
+  writeFileSync(join(empty, 'summary.json'), 'null');
+  const leaked = result(root, 'leaked', ['cat EVAL.ts']);
+
+  assert.deepEqual(markLeaks(root).map((leak) => leak.path), [leaked]);
+  assert.equal(readFileSync(join(broken, 'summary.json'), 'utf-8'), '{ not json');
+});

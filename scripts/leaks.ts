@@ -72,8 +72,14 @@ export function markLeaks(resultsDir: string, experiments?: readonly string[]): 
         const path = join(resultsDir, experiment, timestamp, evalName);
         const summaryPath = join(path, 'summary.json');
         if (!existsSync(summaryPath)) continue;
-        const summary = JSON.parse(readFileSync(summaryPath, 'utf-8'));
-        if (summary.valid === false) continue;
+        let summary: { valid?: boolean; invalidReason?: string } | null = null;
+        try {
+          summary = JSON.parse(readFileSync(summaryPath, 'utf-8'));
+        } catch {
+          // Export skips a summary it can't read, so a malformed one never
+          // blocks the others here either.
+        }
+        if (!summary || typeof summary !== 'object' || summary.valid === false) continue;
         const leak = findLeak(path);
         if (!leak) continue;
         summary.valid = false;

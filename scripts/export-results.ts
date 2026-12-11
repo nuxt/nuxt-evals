@@ -348,12 +348,6 @@ async function main(): Promise<void> {
   const outputPath = join(process.cwd(), 'agent-results.json');
   const publishedCosts = await loadPublishedCosts(outputPath);
 
-  // A run that read the eval repository is marked invalid, so the result it
-  // belongs to is skipped below like an infra failure. See scripts/leaks.ts.
-  for (const leak of markLeaks(resultsDir)) {
-    console.warn(`${leak.path}: ${leak.run} read the eval repository (${leak.match}), skipped. Rerun it.`);
-  }
-
   const args = process.argv.slice(2);
   // A tier-1 model with a missing eval is left off the board by default, so a
   // run that infra failures kept from finishing never publishes a partial row.
@@ -400,6 +394,11 @@ async function main(): Promise<void> {
         `Skipping ${experiment}: no experiments/${experiment}.ts config — cannot validate result fingerprints`
       );
       continue;
+    }
+    // A run that read the eval repository is marked invalid, so the result it
+    // belongs to is skipped below like an infra failure. See scripts/leaks.ts.
+    for (const leak of markLeaks(resultsDir, [experiment])) {
+      console.warn(`${leak.path}: ${leak.run} read the eval repository (${leak.match}), skipped. Rerun it.`);
     }
     const currentFingerprints = computeCurrentFingerprints(config);
     const evalsDir = join(process.cwd(), 'evals');
