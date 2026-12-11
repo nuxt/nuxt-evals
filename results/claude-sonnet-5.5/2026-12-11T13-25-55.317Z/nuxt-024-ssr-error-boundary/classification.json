@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated code but it was incomplete: it failed to enable `experimental.ssrErrorBoundary` in nuxt.config.ts and the retry mechanism doesn't properly use the boundary's `clearBoundaryError` method as required by the tests."
+}

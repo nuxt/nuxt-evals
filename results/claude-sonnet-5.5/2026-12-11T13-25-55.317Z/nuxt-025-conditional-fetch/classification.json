@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated code using conditional return values (returning `null` when conditions aren't met) instead of using the required `enabled` reactive option in `useAsyncData`. The tests explicitly check for the `enabled` option and failed because it was missing, and the data clearing logic didn't work as expected without it."
+}

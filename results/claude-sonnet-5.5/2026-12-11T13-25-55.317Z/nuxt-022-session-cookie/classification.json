@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated comprehensive code changes to fix session security using h3's session functions, but chose the wrong approach. Tests expected Nuxt's auto-imported session helpers from `nuxt/server`, not direct h3 functions. Additionally, the runtime config for session password wasn't properly loaded, causing login to fail with 500 errors in the test harness despite manual testing showing partial success."
+}
