@@ -418,24 +418,28 @@ function inlineNumbers(script: string, source: string): string {
   return out;
 }
 
+/** A getter or computed that always returns the same string, like `() => 'order'`. */
+const CONSTANT_GETTER = /^(?:computed\s*(?:<[^>()]*>)?\s*\(\s*)?\(\s*\)\s*=>\s*(?:\{\s*return\s+)?(['"`])[^'"`$]*\1\s*;?\s*\}?\s*\)?$/;
+
 /** Whether the call's key changes with the condition, as useFetch's default key does. */
 function hasReactiveKey(call: DataCall, script: string): boolean {
+  const reactive = (source: string) => !CONSTANT_GETTER.test(source.trim());
   if (call.kind === 'fetch') {
     const key = optionValue(call.args, 'key')?.trim();
     if (key === undefined) return true;
     // A key bound to a const is only reactive when the const is a getter or computed.
     const source = /^[A-Za-z_$][\w$]*$/.test(key) ? declaration(script, key) : key;
     if (source === undefined) return false;
-    return isFunctionSource(source) || /^(?:computed|toRef)\s*(?:<[^>()]*>)?\s*\(/.test(source)
-      || (source === key && !/^['"`][^$]*['"`]$/.test(key));
+    return ((isFunctionSource(source) || /^(?:computed|toRef)\s*(?:<[^>()]*>)?\s*\(/.test(source)) && reactive(source))
+      || (source === key && reactive(key) && !/^['"`][^$]*['"`]$/.test(key));
   }
   const [first, second] = call.parts;
   // useAsyncData(handler, options) gets a fixed auto key.
   if (!second || !(isFunctionSource(second) || /^[A-Za-z_$][\w$]*$/.test(second))) return false;
   if (/^['"][^'"]*['"]$/.test(first) || /^`[^$]*`$/.test(first)) return false;
-  if (isFunctionSource(first) || /^computed\s*\(/.test(first)) return true;
+  if (isFunctionSource(first) || /^computed\s*\(/.test(first)) return reactive(first);
   const decl = /^[A-Za-z_$][\w$]*$/.test(first) ? declaration(script, first) : undefined;
-  return !!decl && (isFunctionSource(decl) || /^computed\s*\(/.test(decl));
+  return !!decl && (isFunctionSource(decl) || /^computed\s*\(/.test(decl)) && reactive(decl);
 }
 
 /** Names `clear` is destructured under for this call. */
