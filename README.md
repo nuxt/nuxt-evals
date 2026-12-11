@@ -205,13 +205,6 @@ Then open a pull request on nuxt/nuxt.com with that file.
 | nuxt-020-fix-nuxt-module | fix | Fix a local module's meta, namespacing, config merging, and dependencies |
 | nuxt-021-custom-fetch-client | fix | Replace a `globalThis.$fetch` override with a provided `$fetch.create` client |
 
-### Nuxt Content (2)
-
-| Eval | Type | Tests |
-|------|------|-------|
-| nuxt-content-000-navigation | build | Documentation site with queryCollectionNavigation sidebar |
-| nuxt-content-001-data-collection | build | Data collection (type "data") with JSON files |
-
 ### Nuxt UI (8)
 
 | Eval | Type | Tests |
