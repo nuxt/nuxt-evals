@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated complete working code implementing sealed sessions, but failed two tests: it didn't import session helpers from Nuxt's auto-imports (used h3 functions directly instead) and didn't set the Max-Age cookie attribute (used Expires timestamp instead), even though the security functionality works correctly."
+}
