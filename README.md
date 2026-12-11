@@ -113,19 +113,17 @@ npx eve dev                # run the agent locally
 Each eval is a self-contained Nuxt project in `evals/`. Most evals provide broken or suboptimal starter code that the agent must fix. The prompt describes a symptom without revealing the solution.
 
 ```
-evals/nuxt-000-fix-data-fetching/
+evals/nuxt-001-prefer-nuxt-link/
 ├── PROMPT.md          # task given to the agent
 ├── EVAL.ts            # vitest assertions (withheld from the agent)
 ├── package.json       # Nuxt project manifest
 ├── nuxt.config.ts
 ├── tsconfig.json
 ├── eslint.config.mjs
-├── server/
-│   └── api/
-│       └── greeting.ts
 └── app/
     ├── app.vue
     └── pages/
+        ├── about.vue
         └── index.vue  # broken starter code the agent must fix
 ```
 
@@ -138,8 +136,8 @@ evals/nuxt-000-fix-data-fetching/
 
 ## Adding a new eval
 
-1. Create a directory under `evals/` (e.g., `evals/nuxt-015-my-eval/`)
-2. Add `PROMPT.md` with a vague, symptom-based task description (don't reveal the solution)
+1. Create a directory under `evals/` (e.g., `evals/nuxt-026-my-eval/`)
+2. Add `PROMPT.md` with a vague, symptom-based task description (don't reveal the solution), ending with the paragraph that asks the agent not to look the task up online, see `evals/nuxt-020-fix-nuxt-module/PROMPT.md`
 3. Add broken or suboptimal starter code in `app/` for the agent to fix
 4. Add `EVAL.ts` with vitest assertions that check for the correct fix and reject anti-patterns
 5. Add `package.json` with `"type": "module"` and `"build": "nuxt build"`
@@ -178,24 +176,16 @@ Then open a pull request on nuxt/nuxt.com with that file.
 
 ## Current evals
 
-### Nuxt (22)
+### Nuxt (18)
 
 | Eval | Type | Tests |
 |------|------|-------|
-| nuxt-000-fix-data-fetching | fix | Replace onMounted + $fetch with useFetch |
 | nuxt-001-prefer-nuxt-link | fix | Replace `<a href>` with `<NuxtLink to>` |
-| nuxt-002-state-composables | build | State management with useState composable |
 | nuxt-003-page-meta | build | Page meta, useHead, and custom layouts |
 | nuxt-004-error-handling | build | Error handling with NuxtErrorBoundary |
-| nuxt-005-fix-seo-meta | fix | Replace useHead meta arrays with useSeoMeta |
 | nuxt-006-runtime-config | build | Runtime config with public vs private keys |
-| nuxt-007-avoid-redundant-ref | fix | Replace ref + watch with computed for derived state |
 | nuxt-008-fix-exposed-secret | fix | Move private runtimeConfig access to server API route |
-| nuxt-009-cache-api-response | fix | Replace defineEventHandler with defineCachedEventHandler |
-| nuxt-010-fix-watch-fetch | fix | Replace watch + $fetch with useFetch reactive URL |
-| nuxt-011-fix-sequential-fetching | fix | Parallelize sequential await useFetch with Promise.all |
 | nuxt-012-nuxt3-to-nuxt4-migration | fix | Migrate Nuxt 3 directory structure to Nuxt 4 |
-| nuxt-013-prefer-nuxt-image | fix | Replace raw `<img>` with NuxtImg + @nuxt/image |
 | nuxt-014-prefer-use-cookie | fix | Replace document.cookie with useCookie composable |
 | nuxt-015-shared-source-of-truth | fix | Deduplicate app and server utils into the shared/ directory |
 | nuxt-016-hydration-mismatch | build | Render a load timestamp without an SSR hydration mismatch |
@@ -204,6 +194,10 @@ Then open a pull request on nuxt/nuxt.com with that file.
 | nuxt-019-nuxt5-runtime-semantics | fix | Reserve client-only space with ClientOnly and target Vite environments |
 | nuxt-020-fix-nuxt-module | fix | Fix a local module's meta, namespacing, config merging, and dependencies |
 | nuxt-021-custom-fetch-client | fix | Replace a `globalThis.$fetch` override with a provided `$fetch.create` client |
+| nuxt-022-session-cookie | fix | Replace a forgeable session cookie with sealed sessions from `nuxt/server` |
+| nuxt-023-runtime-config-schema | fix | Validate runtime config with a Standard Schema so the app refuses to start |
+| nuxt-024-ssr-error-boundary | fix | Catch a widget's server render error with `NuxtErrorBoundary` and `ssrErrorBoundary` |
+| nuxt-025-conditional-fetch | fix | Hold back `useFetch` until its input is ready with the `enabled` option |
 
 ### Nuxt Content (2)
 

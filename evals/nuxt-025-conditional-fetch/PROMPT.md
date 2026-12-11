@@ -1,0 +1,5 @@
+The orders page sends requests the API can't answer. On every page load the API logs show `GET /api/search?q` and `GET /api/orders/undefined`, both rejected with a 400, and the same requests come back whenever someone clears the search box, closes the order panel or clicks Refresh. Users see "Search failed." and "Could not load the order." before they have typed or selected anything, and clearing the search box brings the error back.
+
+Fix it following Nuxt best practices. The search should only call the API once the query has at least 2 characters, and the order panel only once an order is selected. Before that, and again after the box is cleared or the panel is closed, the page should show its hints, never an error or the previous results. Refresh has to keep refreshing everything on the page. A shared link with a query, like `/?q=ada`, must still render its results on the server. Keep the fix in `app/pages/index.vue`, and don't change anything in `server/`: other clients use the same API and the 400s are intended.
+
+Work from the project files and the official documentation. Don't look up this task or existing solutions to it online.

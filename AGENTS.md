@@ -53,6 +53,16 @@ export default config;
 - Bleeding-edge Claude models may need a canary CLI via `agentOptions: { cliPackage: '@anthropic-ai/claude-code@next' }` and a higher `timeout` (e.g. `1200`).
 - Codex runs default `reasoningEffort` to `medium`; set it explicitly in the model string when you need otherwise.
 
+## Adding a new eval
+
+Follow "Adding a new eval" in `README.md`. End every new `PROMPT.md` with this paragraph, exactly:
+
+```
+Work from the project files and the official documentation. Don't look up this task or existing solutions to it online.
+```
+
+Sandbox agents can browse, and one read this repository's graders on GitHub. `scripts/leaks.ts` marks such runs invalid, and the paragraph gives the model the rule it broke. Don't add it to an existing eval without a reason: it changes the eval's fingerprint, so every tier-1 model reruns it.
+
 ## Automation
 
 - The agent in `agent/` runs sweeps with its `sweep` tool, when the maintainer checks a box on the Evals Dashboard issue (`agent/lib/dashboard.ts`). The repository side lives in `scripts/sweep.ts`. It refuses an experiment file that is not a plain config literal (the import, the `config` object with literal fields and comments, the default export), so keep experiments in that shape. An experiment that needs `agentOptions` is refused too and has to be swept by hand, since `cliPackage` chooses the package that runs next to the gateway token.
