@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model wrote code that attempted to fix the Nuxt module structure but failed to namespace the composable properly. The `useTrack` composable should have been renamed to `useBeaconTrack` (or similar with the module name prefix) to avoid naming collisions, but the model left it as `useTrack`, causing \"The module composable is namespaced\" test to consistently fail across all 4 runs."
+}
