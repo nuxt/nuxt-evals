@@ -31,6 +31,7 @@ import {
   type PublishedCosts,
   type Usage,
 } from './cost.ts';
+import { markLeaks } from './leaks.ts';
 import { TIER_1 } from './tier-one.ts';
 
 interface SummaryJson {
@@ -346,6 +347,12 @@ async function main(): Promise<void> {
   const resultsDir = join(process.cwd(), 'results');
   const outputPath = join(process.cwd(), 'agent-results.json');
   const publishedCosts = await loadPublishedCosts(outputPath);
+
+  // A run that read the eval repository is marked invalid, so the result it
+  // belongs to is skipped below like an infra failure. See scripts/leaks.ts.
+  for (const leak of markLeaks(resultsDir)) {
+    console.warn(`${leak.path}: ${leak.run} read the eval repository (${leak.match}), skipped. Rerun it.`);
+  }
 
   const args = process.argv.slice(2);
   // A tier-1 model with a missing eval is left off the board by default, so a

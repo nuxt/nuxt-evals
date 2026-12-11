@@ -12,6 +12,7 @@
     "export-results": "tsx scripts/export-results.ts",
     "prices": "tsx scripts/prices.ts",
     "test:cost": "tsx --test scripts/cost.test.ts scripts/prices.test.ts",
+    "test:leaks": "tsx --test scripts/leaks.test.ts",
     "test:agent": "tsx --test agent/lib/github.test.ts agent/lib/dashboard.test.ts agent/lib/prices.test.ts",
     "typecheck:agent": "tsc -p agent/tsconfig.json",
     "build:agent": "eve build",

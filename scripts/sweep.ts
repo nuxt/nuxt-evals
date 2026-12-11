@@ -24,6 +24,7 @@ import {
   loadConfig,
   scanReusableResults,
 } from '@vercel/agent-eval';
+import { markLeaks } from './leaks.ts';
 import { TIER_ONE_EXPERIMENTS } from './tier-one.ts';
 
 const [command, ...args] = process.argv.slice(2);
@@ -45,6 +46,11 @@ const names = args.filter((arg, index) => !arg.startsWith('--') && !args[index -
  * the retry loop only when `run` has nothing left.
  */
 async function pending(experiments: readonly string[]): Promise<Map<string, string[]>> {
+  // A run that read the eval repository is marked invalid first, so `run`
+  // does its eval again. Logged to stderr: `pending` prints JSON.
+  for (const leak of markLeaks(join(process.cwd(), 'results'), experiments)) {
+    console.error(`${leak.path}: ${leak.run} read the eval repository (${leak.match}), marked invalid.`);
+  }
   const evalsDir = join(process.cwd(), 'evals');
   const fixtures = discoverFixtures(evalsDir);
   const work = new Map<string, string[]>();
