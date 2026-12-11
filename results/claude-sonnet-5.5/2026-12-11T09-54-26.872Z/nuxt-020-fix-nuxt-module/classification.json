@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated code that failed 3 out of 14 tests. The module's composable is not namespaced (should be useBeaconTrack, not useTrack), uses deprecated installModule() instead of moduleDependencies, and doesn't declare the consent sub-module as a proper module dependency per Nuxt's module author guide."
+}

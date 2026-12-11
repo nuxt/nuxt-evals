@@ -27,6 +27,7 @@ pnpm run eval:smoke <experiment...>     # one eval each, to check access
 - Tier 2 is never rerun (see [Model retention policy](#model-retention-policy)), so stick to `eval:tier1` or name experiments explicitly. Avoid `agent-eval --force`, which reruns every model.
 - A smoke run always exits 1 and deletes its result, even when the eval passes. Read its ✓ or ✗ line.
 - Infra failures (rate limits, sandbox or provider timeouts, auth errors) are classified and deleted, not counted. Run the same command again to retry them. `eval:tier1` lists what is still missing at the end.
+- Agents can browse from the sandbox, and a run that reads this repository's evals says nothing about the model. `pnpm run export-results` and the sweep look for that in the transcripts and mark the result invalid (`valid: false` in its `summary.json`), so it is never counted and the next run does the eval again. `npx tsx scripts/leaks.ts` does the same on its own, and `pnpm run test:leaks` tests it.
 - `timeout` is part of the fingerprint, so raising it reruns every eval of that model. Pick a generous one before the first sweep.
 
 ## Exporting results

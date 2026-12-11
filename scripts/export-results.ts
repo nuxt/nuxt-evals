@@ -31,6 +31,7 @@ import {
   type PublishedCosts,
   type Usage,
 } from './cost.ts';
+import { markLeaks } from './leaks.ts';
 import { TIER_1 } from './tier-one.ts';
 
 interface SummaryJson {
@@ -393,6 +394,11 @@ async function main(): Promise<void> {
         `Skipping ${experiment}: no experiments/${experiment}.ts config — cannot validate result fingerprints`
       );
       continue;
+    }
+    // A run that read the eval repository is marked invalid, so the result it
+    // belongs to is skipped below like an infra failure. See scripts/leaks.ts.
+    for (const leak of markLeaks(resultsDir, [experiment])) {
+      console.warn(`${leak.path}: ${leak.run} read the eval repository (${leak.match}), skipped. Rerun it.`);
     }
     const currentFingerprints = computeCurrentFingerprints(config);
     const evalsDir = join(process.cwd(), 'evals');
