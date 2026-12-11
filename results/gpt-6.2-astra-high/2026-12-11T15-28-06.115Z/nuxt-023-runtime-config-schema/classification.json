@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model correctly defined runtime config schemas with Zod but then created an unnecessary server/plugins/validate-config.ts file with hand-written validation checks. The tests explicitly require Nuxt's built-in schema validation to handle all startup checks without custom plugins, so the model's addition of custom startup validation code violates the requirements."
+}

@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model wrote code that partially implements error boundaries but fails the retry reset test. The retry button doesn't properly call `clearBoundaryError` to reset the boundary error state, as required by the test \"The boundary catching the widget has a retry that resets it\"."
+}
