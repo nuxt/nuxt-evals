@@ -1,0 +1,5 @@
+Our shop's configuration keeps biting us in production. Last week a deploy went out without `NUXT_PAYMENT_KEY`: the server started, every page loaded, and we only found out when customers got a 500 at checkout. One deployment received `NUXT_PUBLIC_MAX_CART_ITEMS` as a string instead of a number, which is why `Number()` casts ended up around the code. And a typo in `NUXT_PUBLIC_CHECKOUT_MODE` on staging (`tset`) silently fell through to live payments.
+
+We've been patching each of these by hand with checks and casts where the values are used. I'd rather have the app refuse to start when a value is missing or wrong, and have the runtime config types match what the app actually receives. Then remove those checks and casts. The variable names are fixed. Every deployment sets the payment key, but some leave the cart limit and the checkout mode unset and rely on today's values. Fix it following Nuxt best practices.
+
+Work from the project files and the official documentation. Don't look up this task or existing solutions to it online.
