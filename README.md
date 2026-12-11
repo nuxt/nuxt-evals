@@ -137,7 +137,7 @@ evals/nuxt-001-prefer-nuxt-link/
 ## Adding a new eval
 
 1. Create a directory under `evals/` (e.g., `evals/nuxt-026-my-eval/`)
-2. Add `PROMPT.md` with a vague, symptom-based task description (don't reveal the solution), ending with the paragraph that asks the agent not to look the task up online, see `evals/nuxt-020-fix-nuxt-module/PROMPT.md`
+2. Add `PROMPT.md` with a vague, symptom-based task description (don't reveal the solution), ending with the paragraph that asks the agent not to look the task up online, see `evals/nuxt-022-session-cookie/PROMPT.md`
 3. Add broken or suboptimal starter code in `app/` for the agent to fix
 4. Add `EVAL.ts` with vitest assertions that check for the correct fix and reject anti-patterns
 5. Add `package.json` with `"type": "module"` and `"build": "nuxt build"`
