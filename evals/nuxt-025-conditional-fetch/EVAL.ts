@@ -418,12 +418,11 @@ function inlineNumbers(script: string, source: string): string {
   return out;
 }
 
-/** A getter or computed that always returns the same string, like `() => 'order'`. */
-const CONSTANT_GETTER = /^(?:computed\s*(?:<[^>()]*>)?\s*\(\s*)?\(\s*\)\s*=>\s*(?:\{\s*return\s+)?(['"`])[^'"`$]*\1\s*;?\s*\}?\s*\)?$/;
-
 /** Whether the call's key changes with the condition, as useFetch's default key does. */
 function hasReactiveKey(call: DataCall, script: string): boolean {
-  const reactive = (source: string) => !CONSTANT_GETTER.test(source.trim());
+  // A key only changes when it reads a ref or computed, so `() => 'order'` or
+  // `() => orderKey` with a string const stays fixed.
+  const reactive = (source: string) => reactiveDeps(script, source).size > 0;
   if (call.kind === 'fetch') {
     const key = optionValue(call.args, 'key')?.trim();
     if (key === undefined) return true;
