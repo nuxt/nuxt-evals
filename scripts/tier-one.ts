@@ -12,7 +12,8 @@ export const TIER_ONE_EXPERIMENTS = [
   'gemini-4-carbon',
   'gemini-4-neon',
   'glm-5.3',
-  'gpt-6.2-astra-high',
+  'gpt-6.2-astra-high', // Until gpt-6.3-astra-high has a complete run.
+  'gpt-6.3-astra-high',
   'gpt-6.2-sol-high',
   'grok-4.7',
   'kimi-k3.1-pro',
