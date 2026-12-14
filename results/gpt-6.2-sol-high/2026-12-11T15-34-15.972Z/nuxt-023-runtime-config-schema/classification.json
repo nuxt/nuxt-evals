@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model wrote code but produced an incorrect solution. It created hand-written validation logic in server/plugins instead of removing manual checks and using Nuxt's schema-based runtime config validation. All 4 runs had the same 2 test failures about not letting Nuxt validate configs and hand-written checks still being present."
+}

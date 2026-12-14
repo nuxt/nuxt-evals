@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model wrote code that uses h3's useSession instead of Nuxt's session API, and left hardcoded fallback secrets in the source code, failing the security requirements."
+}

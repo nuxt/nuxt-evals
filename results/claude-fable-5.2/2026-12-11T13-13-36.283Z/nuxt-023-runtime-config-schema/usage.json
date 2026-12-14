@@ -1,0 +1,22 @@
+{
+  "runs": [
+    {
+      "input": 18,
+      "output": 7651,
+      "cacheRead": 227102,
+      "cacheWrite": 14216
+    },
+    {
+      "input": 26,
+      "output": 10443,
+      "cacheRead": 374167,
+      "cacheWrite": 27464
+    },
+    {
+      "input": 28,
+      "output": 8876,
+      "cacheRead": 489224,
+      "cacheWrite": 41258
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model attempted to implement session cookie sealing using Nuxt's useSession, but the implementation was incorrect: (1) it left h3 session helper imports still present causing auto-import of wrong helpers, (2) it added a hardcoded appSecret fallback value in nuxt.config.ts instead of removing all hardcoded secrets, and (3) the cookie Max-Age wasn't set to 604800 seconds for one-week expiry. The tests detected all three issues."
+}

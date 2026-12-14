@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated code but used h3's session helpers instead of Nuxt's (from `nuxt/server`), and failed to set the Max-Age parameter on the session cookie. The eval tests show 2 failures: \"The session is sealed by Nuxt, not hand-rolled\" and \"Sessions last a week\"."
+}
