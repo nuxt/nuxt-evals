@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@vercel/agent-eval@3.0.0': 253bff302dd9a4a9bdd4a5a1b64fef334dfecfc1a9b4ccd7228ddcc9b9a63cf6
+  '@vercel/agent-eval@3.0.0': cea9e254d4a2a5c3929880a01d6c922c213655f5dc2ab06f53204076befe3c9b
 
 importers:
 
@@ -190,7 +190,7 @@ importers:
     dependencies:
       '@vercel/agent-eval':
         specifier: ^3.0.0
-        version: 3.0.0(patch_hash=253bff302dd9a4a9bdd4a5a1b64fef334dfecfc1a9b4ccd7228ddcc9b9a63cf6)
+        version: 3.0.0(patch_hash=cea9e254d4a2a5c3929880a01d6c922c213655f5dc2ab06f53204076befe3c9b)
       '@vercel/connect':
         specifier: ^3.0.0
         version: 3.0.0(ai@7.1.5(zod@4.6.7))(eve@1.11.0(ai@7.1.5(zod@4.6.7)))
@@ -1699,7 +1699,7 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@vercel/agent-eval@3.0.0(patch_hash=253bff302dd9a4a9bdd4a5a1b64fef334dfecfc1a9b4ccd7228ddcc9b9a63cf6)':
+  '@vercel/agent-eval@3.0.0(patch_hash=cea9e254d4a2a5c3929880a01d6c922c213655f5dc2ab06f53204076befe3c9b)':
     dependencies:
       '@vercel/sandbox': 3.3.0
       ai: 7.1.5(zod@3.25.76)
