@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated a user data file with only 2 email patterns found by the test, when the EVAL test requires at least 5. The test expects: 'expected 2 to be greater than or equal to 5'. This indicates the model did create code and it built successfully, but the generated data doesn't meet the minimum requirement of 5 or more user entries."
+}

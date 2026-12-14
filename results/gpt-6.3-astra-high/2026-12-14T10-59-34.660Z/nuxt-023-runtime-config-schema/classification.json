@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated code but failed to properly implement the task. It created server/plugins/shop-config.ts that still contains hand-written validation checks for the payment key, contradicting the requirement to use only Nuxt's native runtime config schema validation. The model's final message falsely claimed all hand-written checks were removed."
+}
