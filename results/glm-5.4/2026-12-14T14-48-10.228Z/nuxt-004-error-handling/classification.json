@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated error.vue code that doesn't use clearError, failing the test \"Error page has clearError functionality\" which expects /clearError/ to match in the error page implementation."
+}
