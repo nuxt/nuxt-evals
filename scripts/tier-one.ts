@@ -11,7 +11,7 @@ export const TIER_ONE_EXPERIMENTS = [
   'deepseek-v4-pro',
   'gemini-4-carbon',
   'gemini-4-neon',
-  'glm-5.3',
+  'glm-5.4',
   'gpt-6.3-astra-high',
   'gpt-6.2-sol-high',
   'grok-4.7',
