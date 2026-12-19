@@ -98,6 +98,7 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'muse-spark-open': { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
   'minimax-m2.7': { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0.375 },
   'minimax-m3': { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0 },
+  'minimax-m4': { input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite: 0 },
 };
 
 /**
