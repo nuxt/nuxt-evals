@@ -139,6 +139,7 @@ const MODEL_NAMES: Record<string, string> = {
   'kimi-k3.1-pro': 'Kimi K3.1 Pro',
   'minimax-m2.7': 'MiniMax M2.7',
   'minimax-m3': 'MiniMax M3',
+  'minimax-m4': 'MiniMax M4',
   'muse-spark-open': 'Muse Spark Open',
 };
 
