@@ -16,7 +16,6 @@ export const TIER_ONE_EXPERIMENTS = [
   'gpt-6.2-sol-high',
   'grok-4.7',
   'kimi-k3.1-pro',
-  'minimax-m3', // Until minimax-m4 has a complete run.
   'minimax-m4',
   'muse-spark-open',
 ] as const;
