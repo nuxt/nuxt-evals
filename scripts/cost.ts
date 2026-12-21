@@ -75,8 +75,8 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'gpt-5.3-codex-xhigh': { input: 1.75, output: 14, cacheRead: 0.175, cacheWrite: 0 },
   'gpt-5.4-xhigh': { input: 2.5, output: 15, cacheRead: 0.25, cacheWrite: 0 },
   'gpt-5.5-pro': { input: 30, output: 180, cacheRead: 0, cacheWrite: 0 }, // never caches; cacheRead moot
-  // Billed at this rate via gateway__price_check on 2026-12-10. Input rests on 3 uncached tokens, billed exactly.
-  'gpt-5.6-sol-xhigh': { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 },
+  // Billed at this rate via gateway__price_check on 2026-12-21.
+  'gpt-5.6-sol-xhigh': { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 },
   // Base tier (272k+ context bills 20/75/2/25, not applied). Input/output verified via usage.cost on 2026-09-05.
   'gpt-6-astra-high': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
   'gpt-6-sol-high': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
