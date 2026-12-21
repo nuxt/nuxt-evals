@@ -2,7 +2,7 @@
   "name": "nuxt-evals",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "eval": "agent-eval run",
     "eval:smoke": "agent-eval run --smoke",
@@ -21,14 +21,14 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "@vercel/agent-eval": "^3.0.0",
-    "@vercel/connect": "^3.0.0",
-    "@vercel/oidc": "^6.0.0",
-    "ai": "^7.1.5",
-    "eve": "^1.11.0",
+    "@vercel/connect": "^3.0.5",
+    "@vercel/oidc": "^6.0.5",
+    "ai": "^7.1.15",
+    "eve": "^1.21.0",
     "zod": "^4.6.7"
   }
 }
