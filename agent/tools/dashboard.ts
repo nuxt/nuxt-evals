@@ -1,6 +1,6 @@
 import { defineTool } from 'eve/tools';
 import { z } from 'zod';
-import { DASHBOARD_MARKER, DASHBOARD_TITLE, renderDashboard, runningLine, type DashboardState, type PriceCheck } from '../lib/dashboard';
+import { DASHBOARD_MARKER, DASHBOARD_TITLE, PUBLISHED_FILE, publishPulls, renderDashboard, runningLine, type DashboardState, type PriceCheck, type PublishState, type SitePull } from '../lib/dashboard';
 import { BASE_BRANCH, githubApi, REPOSITORY } from '../lib/github';
 import { OPEN_POLICY, run, syncBase, type Runner } from '../lib/sandbox';
 import { environment } from '../sandbox/sandbox';
@@ -12,7 +12,7 @@ interface Pull { number: number; title: string; head: { ref: string; repo: { ful
 const REGISTRATION_BRANCH = /^agent\/add-[\w.-]+$/;
 
 export default defineTool({
-  description: 'Refresh the Evals Dashboard issue on nuxt/nuxt-evals from the current state: tier-1 evals left to run, open registration pull requests, prices that differ from the gateway catalog, and what is running. Opens it when there is none. Rewriting it unchecks every box. Pass `running` when you start work from a checked box, and `running: null` when it is done.',
+  description: 'Refresh the Evals Dashboard issue on nuxt/nuxt-evals from the current state: tier-1 evals left to run, open registration pull requests, whether nuxt.com has the current results, prices that differ from the gateway catalog, and what is running. Opens it when there is none. Rewriting it unchecks every box. Pass `running` when you start work from a checked box, and `running: null` when it is done.',
   inputSchema: z.object({
     running: z.string().max(200).nullable().optional().describe('One line on what is running now, like "Sweep of #71 started 11:00 UTC." null clears it. Omit to keep the current line.'),
   }),
@@ -28,6 +28,8 @@ export default defineTool({
       .then((output) => JSON.parse(output) as PriceCheck)
       .catch(() => null);
 
+    const publish = await publishState(sandbox).catch(() => null);
+
     const pulls = await githubApi<Pull[]>('GET', `/repos/${REPOSITORY}/pulls?state=open&per_page=100`);
     const registrations = [];
     for (const { number, title, head } of pulls.filter((pull) => pull.head.repo?.full_name === REPOSITORY && REGISTRATION_BRANCH.test(pull.head.ref))) {
@@ -42,6 +44,7 @@ export default defineTool({
       smokeModels: smoke.experiments.length,
       registrations,
       prices,
+      publish,
       running: running === undefined ? runningLine(existing?.body ?? '') : running,
       updatedAt: new Date(),
     });
@@ -54,9 +57,33 @@ export default defineTool({
       tier1Evals: plan.experiments.reduce((sum, { evals }) => sum + evals, 0),
       registrations: registrations.map(({ number, missing }) => ({ number, missing })),
       priceDrift: prices === null ? 'catalog unreadable' : prices.drift.map(({ name }) => name),
+      publish: publish ?? 'unreadable',
     };
   },
 });
+
+const SITE_PULLS_QUERY = 'query($after: String) { repository(owner: "nuxt", name: "nuxt.com") { pullRequests(states: OPEN, first: 100, after: $after) { nodes { number headRefName headRepository { nameWithOwner } files(first: 100) { nodes { path } } } pageInfo { hasNextPage endCursor } } } }';
+
+type SitePulls = { errors?: unknown[]; data?: { repository?: { pullRequests?: { nodes: SitePull[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } } };
+
+/** Compares the site's results with main's, the way the publish-results skill does. */
+async function publishState(sandbox: Runner): Promise<PublishState> {
+  const published = '/tmp/published-results.json';
+  await run(sandbox, `curl -fsSL https://raw.githubusercontent.com/nuxt/nuxt.com/main/${PUBLISHED_FILE} -o ${published}`);
+  const { changed, added } = JSON.parse(await run(sandbox, `node scripts/results-diff.mjs ${published} agent-results.json`)) as { changed: boolean; added: string[] };
+  if (!changed) return { changed, added, own: null, others: [] };
+  const pulls: SitePull[] = [];
+  let after: string | null = null;
+  do {
+    const result: SitePulls = await githubApi<SitePulls>('POST', '/graphql', { query: SITE_PULLS_QUERY, variables: { after } });
+    const page = result.data?.repository?.pullRequests;
+    // GraphQL answers 200 with errors. A partial list could hide who else is publishing.
+    if (!page || result.errors) throw new Error('Could not list the pull requests of nuxt/nuxt.com.');
+    pulls.push(...page.nodes);
+    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+  } while (after);
+  return { changed, added, ...publishPulls(pulls) };
+}
 
 /**
  * The evals each model a registration adds has no result for. main's `sweep
