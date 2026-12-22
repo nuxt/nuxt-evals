@@ -25,7 +25,7 @@ When the pull request is already in that state, `gh` says so: that is fine.
 
 ## 2. Report tier 1
 
-In the body of the pull request you open: the `board` the tool returned in a code block, the line from `promoted` when there is one, and every entry of `incomplete` with the evals it is missing. Those rows stay off the board until a later sweep completes them. On the dashboard, reply with one line and the link. When nothing was committed, there is no pull request: name the entries of `incomplete` in that line.
+In the body of the pull request you open: the `board` the tool returned in a code block, the line from `promoted` when there is one, and every entry of `incomplete` with the evals it is missing. A model with an eval that never ran stays off the board until a later sweep completes it. On the dashboard, reply with one line and the link. When nothing was committed, there is no pull request: name the entries of `incomplete` in that line.
 
 ## 3. Report a registration
 
