@@ -96,7 +96,7 @@ export default githubChannel({
             comments.shift();
           }
         } catch (error) {
-          // The report of a paid sweep is never lost: it goes on the dashboard.
+          // What the pull request didn't take goes on the dashboard instead.
           console.warn(`Could not report on #${pullRequest}: ${error instanceof Error ? error.message : error}`);
         }
       }
