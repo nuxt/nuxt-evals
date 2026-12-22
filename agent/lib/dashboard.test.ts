@@ -1,14 +1,14 @@
 /** Run with: pnpm test:agent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsInComment, bodyBefore, dashboardRequest, newlyChecked, passProgress, publishPulls, renderDashboard, reportPullRequest, runningLine, splitComment, withRunningLine } from './dashboard.ts';
+import { actionsInComment, bodyBefore, dashboardRequest, newlyChecked, passProgress, renderDashboard, reportPullRequest, runningLine, splitComment, withRunningLine } from './dashboard.ts';
 
 const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
   smokeModels: 12,
   registrations: [{ number: 71, title: 'feat(experiments): add kimi-k4', missing: null }],
   prices: { drift: [], missing: [] },
-  publish: { changed: false, added: [], own: null, others: [] },
+  publish: { changed: false, added: [], pullRequest: null },
   running: null,
   updatedAt: new Date('2026-11-25T11:00:00Z'),
 };
@@ -106,7 +106,7 @@ test('prices that differ from the catalog get a row and a fix-prices box', () =>
   assert.match(renderDashboard({ ...state, prices: null }), /could not be read/);
 });
 
-test('the publish box only shows when the agent can publish something', () => {
+test('the publish box only shows when nuxt.com is behind', () => {
   const publish = (next: object) => renderDashboard({ ...state, publish: { ...state.publish, changed: true, ...next } });
   const hasBox = (body: string) => body.includes('<!-- run-publish-results -->');
   assert.equal(hasBox(renderDashboard(state)), false);
@@ -117,24 +117,7 @@ test('the publish box only shows when the agent can publish something', () => {
   assert.match(behind, /^Not on the site yet: `MiniMax M4` and `Claude Opus 5\.6`\.$/m);
   assert.deepEqual(newlyChecked(behind, check(behind, 'run-publish-results')), [{ id: 'run-publish-results' }]);
   assert.match(publish({}), /The site has older results than `main`\./);
-  assert.match(publish({ own: 2800 }), /<!-- run-publish-results -->Update nuxt\.com#2800/);
-
-  const blocked = publish({ added: ['`MiniMax M4`'], others: [2779] });
-  assert.equal(hasBox(blocked), false);
-  assert.match(blocked, /can't publish while \[nuxt\.com#2779\]\(https:\/\/redirect\.github\.com\/nuxt\/nuxt\.com\/pull\/2779\) changes/);
-});
-
-test('only the pull requests that change the published file count', () => {
-  const pull = (number: number, headRefName: string, path: string, nameWithOwner = 'nuxt/nuxt.com') =>
-    ({ number, headRefName, headRepository: { nameWithOwner }, files: { nodes: [{ path }] } });
-  assert.deepEqual(publishPulls([
-    pull(1, 'docs/typo', 'README.md'),
-    pull(2, 'agent/evals-results', 'public/agent-results.json'),
-    pull(3, 'feat/agents-page', 'public/agent-results.json'),
-    // The agent's branch name on a fork is someone else's.
-    pull(4, 'agent/evals-results', 'public/agent-results.json', 'someone/nuxt.com'),
-  ]), { own: 2, others: [3, 4] });
-  assert.deepEqual(publishPulls([]), { own: null, others: [] });
+  assert.match(publish({ pullRequest: 2800 }), /\[nuxt\.com#2800\]\(https:\/\/redirect\.github\.com\/nuxt\/nuxt\.com\/pull\/2800\) is open.*\n\n - \[ \] <!-- run-publish-results -->Update nuxt\.com#2800/);
 });
 
 test('a registration box names its pull request once', () => {

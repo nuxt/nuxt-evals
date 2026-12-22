@@ -17,15 +17,13 @@ node scripts/results-diff.mjs /tmp/published.json /tmp/new.json
 
 `changed: false` means the site is current. Report that and stop.
 
-## 2. Look for an existing pull request
+## 2. Look for your own pull request
 
 ```bash
-gh pr list --repo nuxt/nuxt.com --state open --head agent/evals-results --json number,title
-gh pr list --repo nuxt/nuxt.com --state open --limit 200 --json number,title,headRefName,author,files
+gh pr list --repo nuxt/nuxt.com --state open --head agent/evals-results --json number,title,isCrossRepository
 ```
 
-- The first lists yours, from `agent/evals-results`: you update it in step 3.
-- In the second, one from anyone else that changes `public/agent-results.json` means a person is already publishing. Report its number and stop.
+Yours has `isCrossRepository: false`: a fork can use the same branch name. When there is one, you update it in step 3. Don't look at any other pull request: one that also changes `public/agent-results.json` never stops you.
 
 ## 3. Push the file
 
