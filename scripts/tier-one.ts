@@ -6,7 +6,7 @@
  */
 export const TIER_ONE_EXPERIMENTS = [
   'claude-fable-5.2',
-  'claude-opus-5.5',
+  'claude-opus-5.6',
   'claude-sonnet-5.5',
   'deepseek-v4-pro',
   'gemini-4-carbon',

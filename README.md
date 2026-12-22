@@ -76,6 +76,7 @@ npx eve dev                # run the agent locally
 | `claude-opus-4.8` | `vercel-ai-gateway/claude-code` | `anthropic/claude-opus-4.8` |
 | `claude-opus-5` | `vercel-ai-gateway/claude-code` | `anthropic/claude-opus-5` |
 | `claude-opus-5.5` | `vercel-ai-gateway/claude-code` | `anthropic/claude-opus-5.5` |
+| `claude-opus-5.6` | `vercel-ai-gateway/claude-code` | `anthropic/claude-opus-5.6` |
 | `claude-fable-5` | `vercel-ai-gateway/claude-code` | `anthropic/claude-fable-5` |
 | `claude-fable-5.1` | `vercel-ai-gateway/claude-code` | `anthropic/claude-fable-5.1` |
 | `claude-fable-5.2` | `vercel-ai-gateway/claude-code` | `anthropic/claude-fable-5.2` |

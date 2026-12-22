@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model wrote code but failed to remove all hand-written validation. It left `server/plugins/payment-key.ts` with manual validation logic, while the task explicitly required removing hand-written checks and relying entirely on Nuxt's native schema validation at startup."
+}
