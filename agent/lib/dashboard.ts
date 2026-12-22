@@ -41,9 +41,27 @@ export function actionsInComment(text: string): DashboardAction[] {
 }
 
 /** The context a dashboard turn starts with, from a checked box or a comment. */
-export function dashboardRequest(actions: readonly DashboardAction[], issueNumber: number): string {
-  return `This turn's request: the maintainer asked for ${actions.map(({ id }) => `\`${id}\``).join(', ')} on the Evals Dashboard (#${issueNumber}). Load the dashboard skill and run exactly these. Earlier requests in this thread were handled by earlier turns.`;
+export function dashboardRequest(actions: readonly DashboardAction[], issueNumber: number, pullRequest: number | null): string {
+  return `This turn's request: the maintainer asked for ${actions.map(({ id }) => `\`${id}\``).join(', ')} on the Evals Dashboard (#${issueNumber}). Load the dashboard skill and run exactly these. Earlier requests in this thread were handled by earlier turns. Your reply is posted on ${pullRequest === null ? 'the dashboard' : `pull request #${pullRequest}`}.`;
 }
+
+/**
+ * The pull request a turn reports on: the one it sweeps, when that is all it
+ * does. null for the dashboard. Only a registration the dashboard lists
+ * counts: a mistyped number in a comment would post on an unrelated thread.
+ */
+export function reportPullRequest(actions: readonly DashboardAction[], dashboard: string): number | null {
+  const [action] = actions;
+  return actions.length === 1 && 'pullRequest' in action && boxes(dashboard).has(action.id) ? action.pullRequest : null;
+}
+
+/** GitHub refuses a comment longer than 65536 characters. */
+export function splitComment(text: string, limit = 65_536): string[] {
+  return text.match(new RegExp(`[\\s\\S]{1,${limit}}`, 'g')) ?? [];
+}
+
+/** The whole reply of a turn with nothing to report. The channel posts every other reply. */
+export const NO_REPLY = 'NO_REPLY';
 
 /** One entry of an issue's edit history, as GitHub's `userContentEdits` gives it. */
 export interface BodyEdit { diff: string | null; editedAt: string }
@@ -184,7 +202,7 @@ export function renderDashboard(state: DashboardState): string {
 
   return [
     DASHBOARD_MARKER,
-    'The nuxt-evals agent keeps this issue current. Check a box to run it, or comment `@nuxt-evals` with the box\'s id, like `@nuxt-evals sweep-tier1`. Only the maintainer counts, and every eval run costs money. The agent unchecks the box when it starts, says what is running below, and replies here when it is done.',
+    'The nuxt-evals agent keeps this issue current. Check a box to run it, or comment `@nuxt-evals` with the box\'s id, like `@nuxt-evals sweep-tier1`. Only the maintainer counts, and every eval run costs money. The agent unchecks the box when it starts, says what is running below, and reports when it is done: on the pull request for the sweep of a registration, here for the rest.',
     '',
     '## Running',
     '',

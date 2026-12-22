@@ -14,8 +14,8 @@ Call `dashboard` with `running` set to one line naming what you are about to do 
 
 | Box | Do |
 |---|---|
-| `sweep-tier1` | Call `sweep` with `{}`, then follow steps 2 and 3 of the sweep skill. |
-| `sweep-pr-<n>` | Call `sweep` with `{ pullRequest: <n> }`, then follow steps 2 and 3 of the sweep skill. |
+| `sweep-tier1` | Call `sweep` with `{}`, then follow the sweep skill. |
+| `sweep-pr-<n>` | Call `sweep` with `{ pullRequest: <n> }`, then follow the sweep skill. |
 | `smoke-tier1` | Call `sweep` with `{ smoke: true }`. Nothing to push. |
 | `run-model-watch` | Load the add-model skill and run it. |
 | `run-publish-results` | Load the publish-results skill and run it. |
@@ -53,6 +53,11 @@ The tool only allows it on a registration branch where every commit is yours. Wh
 
 Call `dashboard` with `running: null`. The board now shows what is left.
 
-When `refresh` was the only box, skip step 1, call `dashboard` with `running: null` once, and don't reply: the rewritten board is the answer.
+When `refresh` was the only box, skip step 1, call `dashboard` with `running: null` once, and reply with exactly `NO_REPLY`, which posts nothing: the rewritten board is the answer. When that call throws, reply with what it said instead.
 
-Then reply once, here on the dashboard: one line per box with what happened, the sweep's `board` in a code block, and every entry of `incomplete` with the evals it is missing. When something threw, say what it said. Checking the box again retries it: a sweep commits what an earlier call paid for without running it twice.
+Then reply once. The request says where the reply is posted, and you don't choose it:
+
+- On a pull request, for the sweep of a registration: step 3 of the sweep skill says what to write.
+- On the dashboard, for everything else: one line per box with what happened and a link to the pull request it opened. The details are in that pull request's body, so don't repeat them. When there is no pull request, say why in that line. For `smoke-tier1`, name every model that failed. For a registration reported here, give the model's result, whether its pull request is ready for review, and the evals of `incomplete`. When a tier-1 sweep committed results but the push or its pull request failed, give the whole report of step 2 of the sweep skill here.
+
+Leave out the steps that went as expected, like a clean rebase or a push. When something threw, say what it said, for `refresh` too. Checking the box again retries it: a sweep commits what an earlier call paid for without running it twice.

@@ -31,7 +31,7 @@ interface Prepared {
 }
 
 export default defineWorkflowTool({
-  description: 'Run the paid evals for a registration pull request, or for every tier-1 model with evals left, then export and commit the results locally. Only call it for a box the maintainer checked on the Evals Dashboard. It takes an hour or more. Afterwards, push the commit it reports and reply with its board. For a pull request, `ready` says whether its models now have a result for every eval.',
+  description: 'Run the paid evals for a registration pull request, or for every tier-1 model with evals left, then export and commit the results locally. Only call it for a box the maintainer checked on the Evals Dashboard. It takes an hour or more. Afterwards, push the commit it reports and report it as the sweep skill says. For a pull request, `ready` says whether its models now have a result for every eval.',
   inputSchema: z.object({
     pullRequest: z.number().int().positive().optional().describe('The registration pull request to sweep. Omit to sweep what tier 1 is missing.'),
     experiments: z.array(experimentName).max(20).optional().describe('Limit a tier-1 sweep to these experiments.'),
