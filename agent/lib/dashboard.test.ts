@@ -1,7 +1,7 @@
 /** Run with: pnpm test:agent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsInComment, bodyBefore, dashboardRequest, newlyChecked, passProgress, renderDashboard, reportPullRequest, runningLine, withRunningLine } from './dashboard.ts';
+import { actionsInComment, bodyBefore, dashboardRequest, newlyChecked, passProgress, renderDashboard, reportPullRequest, runningLine, splitComment, withRunningLine } from './dashboard.ts';
 
 const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
@@ -124,16 +124,30 @@ test('a registration box says which evals its model has no result for', () => {
 });
 
 test('only the sweep of one registration reports on its pull request', () => {
-  const target = (text: string) => reportPullRequest(actionsInComment(text));
+  const registrations = [120, 121].map((number) => ({ number, title: 'feat(experiments): add kimi-k4', missing: null }));
+  const body = renderDashboard({ ...state, registrations });
+  const target = (text: string) => reportPullRequest(actionsInComment(text), body);
   assert.equal(target('sweep-pr-120'), 120);
+  // A number the dashboard doesn't list can be any issue.
+  assert.equal(target('sweep-pr-12'), null);
   assert.equal(target('sweep-tier1'), null);
   assert.equal(target('refresh'), null);
   // Several boxes get one reply, so it stays on the dashboard.
   assert.equal(target('sweep-pr-120 sweep-pr-121'), null);
   assert.equal(target('sweep-pr-120 refresh'), null);
-  assert.equal(reportPullRequest([]), null);
-  assert.match(dashboardRequest(actionsInComment('sweep-pr-120'), 72), /posted on pull request #120\.$/);
-  assert.match(dashboardRequest(actionsInComment('sweep-tier1'), 72), /posted on the dashboard\.$/);
+  assert.equal(reportPullRequest([], body), null);
+  assert.match(dashboardRequest(actionsInComment('sweep-pr-120'), 72, 120), /posted on pull request #120\.$/);
+  assert.match(dashboardRequest(actionsInComment('sweep-tier1'), 72, null), /posted on the dashboard\.$/);
+});
+
+test('a long report is split, and nothing of it is lost', () => {
+  assert.deepEqual(splitComment(''), []);
+  assert.deepEqual(splitComment('one\ntwo'), ['one\ntwo']);
+  const long = 'a line\n'.repeat(20_000);
+  const parts = splitComment(long);
+  assert.equal(parts.length, 3);
+  assert.ok(parts.every((part) => part.length <= 65_536));
+  assert.equal(parts.join(''), long);
 });
 
 test('the refresh box rewrites the board and nothing else', () => {

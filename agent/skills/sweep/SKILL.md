@@ -29,12 +29,14 @@ In the body of the pull request you open: the `board` the tool returned in a cod
 
 ## 3. Report a registration
 
-Your reply is posted on the pull request that was swept, or on the dashboard when the request had other boxes. Keep it to:
+When the request had other boxes, the reply goes on the dashboard, with one line per box as the dashboard skill says. Otherwise it is posted on the pull request that was swept. Keep it to:
 
-- One sentence with the result: the model's success, pass@1 and cost per eval, and whether the pull request is ready for review.
-- The header of `board`, the model's row and its predecessor's, in a code block. Not the whole board: it is in `agent-results.json`.
+- One sentence per model the pull request adds, with the result: its success, pass@1 and cost per eval, and whether the pull request is ready for review.
+- The header of `board`, each new model's row and its predecessor's, in a code block. Not the whole board: it is in `agent-results.json`.
 - Every entry of `incomplete` with the evals it is missing. The model stays off the board until a later sweep completes it, so there is no row to show for it.
 - The line from `promoted` when there is one.
 - The link to the results pull request, when `newPullRequest` was true.
+
+An empty `board` with a `committed` commit means the tool was interrupted after committing: say the board is missing, for tier 1 too, and never fill it in yourself.
 
 When the tool threw, or a rebase stopped on a conflict, report what it said instead. Checking the box again retries it: the tool commits results an earlier call paid for without running them twice.

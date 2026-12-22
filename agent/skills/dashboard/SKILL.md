@@ -58,6 +58,6 @@ When `refresh` was the only box, skip step 1, call `dashboard` with `running: nu
 Then reply once. The request says where the reply is posted, and you don't choose it:
 
 - On a pull request, for the sweep of a registration: step 3 of the sweep skill says what to write.
-- On the dashboard, for everything else: one line per box with what happened and a link to the pull request it opened. The details are in that pull request's body, so don't repeat them. When there is no pull request, say why in that line. For `smoke-tier1`, name every model that failed. A registration swept along with other boxes reports here too, as step 3 of the sweep skill says.
+- On the dashboard, for everything else: one line per box with what happened and a link to the pull request it opened. The details are in that pull request's body, so don't repeat them. When there is no pull request, say why in that line. For `smoke-tier1`, name every model that failed. For a registration swept along with other boxes, give the model's result, whether its pull request is ready for review, and the evals of `incomplete`. When results were pushed but their pull request could not be opened, give the whole report here.
 
 Leave out the steps that went as expected, like a clean rebase or a push. When something threw, say what it said, for `refresh` too. Checking the box again retries it: a sweep commits what an earlier call paid for without running it twice.

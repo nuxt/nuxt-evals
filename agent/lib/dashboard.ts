@@ -41,15 +41,23 @@ export function actionsInComment(text: string): DashboardAction[] {
 }
 
 /** The context a dashboard turn starts with, from a checked box or a comment. */
-export function dashboardRequest(actions: readonly DashboardAction[], issueNumber: number): string {
-  const pullRequest = reportPullRequest(actions);
+export function dashboardRequest(actions: readonly DashboardAction[], issueNumber: number, pullRequest: number | null): string {
   return `This turn's request: the maintainer asked for ${actions.map(({ id }) => `\`${id}\``).join(', ')} on the Evals Dashboard (#${issueNumber}). Load the dashboard skill and run exactly these. Earlier requests in this thread were handled by earlier turns. Your reply is posted on ${pullRequest === null ? 'the dashboard' : `pull request #${pullRequest}`}.`;
 }
 
-/** The pull request a turn reports on: the one it sweeps, when that is all it does. null for the dashboard. */
-export function reportPullRequest(actions: readonly DashboardAction[]): number | null {
+/**
+ * The pull request a turn reports on: the one it sweeps, when that is all it
+ * does. null for the dashboard. Only a registration the dashboard lists
+ * counts: a mistyped number in a comment would post on an unrelated thread.
+ */
+export function reportPullRequest(actions: readonly DashboardAction[], dashboard: string): number | null {
   const [action] = actions;
-  return actions.length === 1 && 'pullRequest' in action ? action.pullRequest : null;
+  return actions.length === 1 && 'pullRequest' in action && boxes(dashboard).has(action.id) ? action.pullRequest : null;
+}
+
+/** GitHub refuses a comment longer than 65536 characters. */
+export function splitComment(text: string, limit = 65_536): string[] {
+  return text.match(new RegExp(`[\\s\\S]{1,${limit}}`, 'g')) ?? [];
 }
 
 /** The whole reply of a turn with nothing to report. The channel posts every other reply. */

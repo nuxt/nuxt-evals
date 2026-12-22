@@ -1,5 +1,5 @@
 import { defaultGitHubAuth, githubChannel, type GitHubInboundContext } from 'eve/channels/github';
-import { actionsInComment, bodyBefore, type BodyEdit, DASHBOARD_MARKER, type DashboardAction, dashboardRequest, newlyChecked, NO_REPLY, reportPullRequest } from '../lib/dashboard';
+import { actionsInComment, bodyBefore, type BodyEdit, DASHBOARD_MARKER, type DashboardAction, dashboardRequest, newlyChecked, NO_REPLY, reportPullRequest, splitComment } from '../lib/dashboard';
 import { BOT_NAME, credentials, githubApi, MAINTAINER_GITHUB_ID, REPOSITORY } from '../lib/github';
 
 const EDITS_QUERY = 'query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { userContentEdits(first: 20, after: $after) { nodes { diff editedAt } pageInfo { hasNextPage endCursor } } } } }';
@@ -14,13 +14,13 @@ const MENTION = new RegExp(`(^|\\s)@${BOT_NAME}\\b`, 'i');
 const REPORT_ON = 'report_pull_request';
 
 /** A turn that runs dashboard actions, from a checked box or a comment. */
-function dashboardTurn(ctx: GitHubInboundContext, actions: readonly DashboardAction[], issueNumber: number) {
+function dashboardTurn(ctx: GitHubInboundContext, actions: readonly DashboardAction[], issueNumber: number, dashboard: string) {
   const auth = defaultGitHubAuth(ctx);
-  const pullRequest = reportPullRequest(actions);
+  const pullRequest = reportPullRequest(actions, dashboard);
   return {
     auth: pullRequest === null ? auth : { ...auth, attributes: { ...auth.attributes, [REPORT_ON]: String(pullRequest) } },
     title: `Dashboard: ${actions.map(({ id }) => id).join(', ')}`,
-    context: [dashboardRequest(actions, issueNumber)],
+    context: [dashboardRequest(actions, issueNumber, pullRequest)],
   };
 }
 
@@ -63,7 +63,7 @@ export default githubChannel({
     }
     const actions = newlyChecked(before, body);
     if (actions.length === 0) return null;
-    return dashboardTurn(ctx, actions, issue.issueNumber);
+    return dashboardTurn(ctx, actions, issue.issueNumber, body);
   },
   onComment: async (ctx, comment) => {
     if (ctx.repository.fullName.toLowerCase() !== REPOSITORY) return null;
@@ -75,7 +75,7 @@ export default githubChannel({
     const issueNumber = ctx.conversation.issueNumber;
     if (actions.length > 0 && ctx.conversation.kind === 'issue' && issueNumber !== null) {
       const issue = await githubApi<{ body: string | null }>('GET', `/repos/${REPOSITORY}/issues/${issueNumber}`);
-      if (issue.body?.includes(DASHBOARD_MARKER)) return dashboardTurn(ctx, actions, issueNumber);
+      if (issue.body?.includes(DASHBOARD_MARKER)) return dashboardTurn(ctx, actions, issueNumber, issue.body);
     }
     return { auth: defaultGitHubAuth(ctx) };
   },
@@ -86,18 +86,21 @@ export default githubChannel({
     'content.completed': async ({ data }, { channel, session }) => {
       if (data.kind !== 'text' || data.phase !== 'reply' || typeof data.value !== 'string') return;
       const reply = data.value.trim();
-      if (reply === '' || reply === NO_REPLY) return;
+      if (reply === NO_REPLY) return;
+      const comments = splitComment(reply);
       const pullRequest = session.auth.current?.attributes[REPORT_ON];
       if (typeof pullRequest === 'string') {
         try {
-          await channel.github.request({ method: 'POST', path: `/repos/${REPOSITORY}/issues/${pullRequest}/comments`, body: { body: reply } });
-          return;
+          while (comments.length > 0) {
+            await channel.github.request({ method: 'POST', path: `/repos/${REPOSITORY}/issues/${pullRequest}/comments`, body: { body: comments[0] } });
+            comments.shift();
+          }
         } catch (error) {
           // The report of a paid sweep is never lost: it goes on the dashboard.
           console.warn(`Could not report on #${pullRequest}: ${error instanceof Error ? error.message : error}`);
         }
       }
-      await channel.thread.post(reply);
+      for (const comment of comments) await channel.thread.post(comment);
     },
   },
 });
