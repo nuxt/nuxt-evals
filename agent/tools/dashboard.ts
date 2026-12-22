@@ -8,6 +8,9 @@ import { environment } from '../sandbox/sandbox';
 interface Issue { number: number; body: string | null; html_url: string; pull_request?: unknown }
 interface Pull { number: number; title: string; head: { ref: string; repo: { full_name: string } | null } }
 
+/** The branch reaches a shell command, so its whole name is checked. */
+const REGISTRATION_BRANCH = /^agent\/add-[\w.-]+$/;
+
 export default defineTool({
   description: 'Refresh the Evals Dashboard issue on nuxt/nuxt-evals from the current state: tier-1 evals left to run, open registration pull requests, prices that differ from the gateway catalog, and what is running. Opens it when there is none. Rewriting it unchecks every box. Pass `running` when you start work from a checked box, and `running: null` when it is done.',
   inputSchema: z.object({
@@ -27,8 +30,8 @@ export default defineTool({
 
     const pulls = await githubApi<Pull[]>('GET', `/repos/${REPOSITORY}/pulls?state=open&per_page=100`);
     const registrations = [];
-    for (const { number, title } of pulls.filter((pull) => pull.head.repo?.full_name === REPOSITORY && pull.head.ref.startsWith('agent/add-'))) {
-      registrations.push({ number, title, missing: await registrationMissing(sandbox, base, number) });
+    for (const { number, title, head } of pulls.filter((pull) => pull.head.repo?.full_name === REPOSITORY && REGISTRATION_BRANCH.test(pull.head.ref))) {
+      registrations.push({ number, title, missing: await registrationMissing(sandbox, base, number, head.ref) });
     }
 
     const issues = await githubApi<Issue[]>('GET', `/repos/${REPOSITORY}/issues?state=open&per_page=100`);
@@ -62,10 +65,12 @@ export default defineTool({
  * code runs. A branch behind main then counts the evals it has not run yet.
  * null when it cannot tell, like when an experiment is not a plain config.
  */
-async function registrationMissing(sandbox: Runner, base: string, number: number): Promise<Record<string, string[]> | null> {
+async function registrationMissing(sandbox: Runner, base: string, number: number, branch: string): Promise<Record<string, string[]> | null> {
   const dir = `/tmp/registration-${number}`;
   try {
-    await run(sandbox, `git fetch -q origin refs/pull/${number}/head`);
+    // The branch, not `refs/pull/<n>/head`: GitHub updates that one a moment
+    // after a push, and a refresh right after a sweep read the commit before it.
+    await run(sandbox, `git fetch -q origin refs/heads/${branch}`);
     const head = (await run(sandbox, 'git rev-parse FETCH_HEAD')).trim();
     const names = (await run(sandbox, `git diff --name-only --diff-filter=A ${base}...${head} -- experiments/`))
       .split('\n').filter(Boolean).map((path) => path.replace(/^experiments\/(.*)\.ts$/, '$1'));
