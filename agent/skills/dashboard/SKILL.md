@@ -53,7 +53,7 @@ The tool only allows it on a registration branch where every commit is yours. Wh
 
 Call `dashboard` with `running: null`. The board now shows what is left.
 
-When `refresh` was the only box, skip step 1, call `dashboard` with `running: null` once, and reply with exactly `NO_REPLY`, which posts nothing: the rewritten board is the answer.
+When `refresh` was the only box, skip step 1, call `dashboard` with `running: null` once, and reply with exactly `NO_REPLY`, which posts nothing: the rewritten board is the answer. When that call throws, reply with what it said instead.
 
 Then reply once. The request says where the reply is posted, and you don't choose it:
 

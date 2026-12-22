@@ -31,9 +31,9 @@ In the body of the pull request you open: the `board` the tool returned in a cod
 
 The request says where your reply is posted. On the dashboard, write one line per box as the dashboard skill says, and nothing from the list below. On the pull request that was swept, keep it to:
 
-- One sentence per model the pull request adds, with the result: its success, pass@1 and cost per eval when `board` has its row, that it is incomplete when it doesn't, and whether the pull request is ready for review.
+- One sentence per model the pull request adds, with the result: its success, pass@1 and cost per eval when `board` has its row, and from `ready` whether the pull request is ready for review.
 - The header of `board`, each new model's row and its predecessor's, in a code block. Not the whole board: it is in `agent-results.json`.
-- Every entry of `incomplete` with the evals it is missing. The model stays off the board until a later sweep completes it, so there is no row to show for it.
+- Every entry of `incomplete` with the evals it is missing. Only `incomplete` says a model is incomplete, not a missing row.
 - The line from `promoted` when there is one.
 - The link to the results pull request, when `newPullRequest` was true.
 
