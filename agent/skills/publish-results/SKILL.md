@@ -20,10 +20,10 @@ node scripts/results-diff.mjs /tmp/published.json /tmp/new.json
 ## 2. Look for your own pull request
 
 ```bash
-gh pr list --repo nuxt/nuxt.com --state open --head agent/evals-results --json number,title
+gh pr list --repo nuxt/nuxt.com --state open --head agent/evals-results --json number,title,isCrossRepository
 ```
 
-When it lists one, you update it in step 3. Don't look at any other pull request: one that also changes `public/agent-results.json` never stops you.
+Yours has `isCrossRepository: false`: a fork can use the same branch name. When there is one, you update it in step 3. Don't look at any other pull request: one that also changes `public/agent-results.json` never stops you.
 
 ## 3. Push the file
 
