@@ -94,15 +94,17 @@ export function newlyChecked(before: string, after: string): DashboardAction[] {
 /** The output of `pnpm run prices --json`. */
 export interface PriceCheck {
   drift: Array<{ name: string; model: string; fields: Array<{ field: string; ours: number; catalog: number }> }>;
-  /** Gateway experiments the catalog no longer lists. */
+  /** Tier-1 gateway experiments the catalog no longer lists. */
   missing: string[];
 }
 
 function renderPrices(prices: PriceCheck | null, box: (id: string, label: string) => string): string {
   if (prices === null) return '_The AI Gateway catalog could not be read at this refresh._';
   const lines = prices.drift.length === 0
-    ? ['No unchecked price differences were found. Fields the catalog does not price, and the differences billing confirmed in `CATALOG_MISMATCHES`, are not listed.']
+    ? ['No unchecked difference from the AI Gateway catalog.']
     : [
+        'Rows of `MODEL_PRICING` in `scripts/cost.ts` that differ from the AI Gateway catalog, per 1M tokens. The catalog can differ from billing, so a price only changes once a real call confirms it.',
+        '',
         '| Experiment | Ours | Catalog |',
         '|---|---|---|',
         ...prices.drift.map(({ name, fields }) =>
@@ -110,8 +112,54 @@ function renderPrices(prices: PriceCheck | null, box: (id: string, label: string
         '',
         box('fix-prices', `Check ${prices.drift.length === 1 ? 'this row' : `these ${prices.drift.length} rows`} against billing, from a few cents to about $0.50 each depending on the model, and open a pull request with the prices billing confirms`),
       ];
-  if (prices.missing.length > 0) lines.push('', `Not in the catalog any more: ${prices.missing.map((name) => `\`${name}\``).join(', ')}.`);
+  if (prices.missing.length > 0) lines.push('', `Tier-1 models not in the catalog any more: ${prices.missing.map((name) => `\`${name}\``).join(', ')}.`);
   return lines.join('\n');
+}
+
+/** Where the agent publishes: one file, from one branch. */
+export const PUBLISHED_FILE = 'public/agent-results.json';
+const PUBLISH_BRANCH = 'agent/evals-results';
+
+/** An open pull request on nuxt/nuxt.com. */
+export interface SitePull { number: number; headRefName: string; headRepository: { nameWithOwner: string } | null; files: { nodes: Array<{ path: string } | null> | null } | null }
+
+/**
+ * The open pull requests that change the published file: the agent's own, and
+ * anyone else's. The publish-results skill stops when there is one of those.
+ */
+export function publishPulls(pulls: readonly SitePull[]): { own: number | null; others: number[] } {
+  const isOwn = (pull: SitePull) => pull.headRefName === PUBLISH_BRANCH && pull.headRepository?.nameWithOwner === 'nuxt/nuxt.com';
+  return {
+    own: pulls.find(isOwn)?.number ?? null,
+    others: pulls.filter((pull) => !isOwn(pull) && pull.files?.nodes?.some((file) => file?.path === PUBLISHED_FILE)).map(({ number }) => number),
+  };
+}
+
+/** How nuxt.com's results compare with main's: `scripts/results-diff.mjs`, and who is publishing. */
+export interface PublishState {
+  changed: boolean;
+  /** Models the site doesn't have yet, as `results-diff.mjs` names them. */
+  added: string[];
+  own: number | null;
+  others: number[];
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items.join('');
+
+/** Through redirect.github.com, like Renovate: a direct link leaves a mention on the other pull request. */
+const sitePull = (number: number) => `[nuxt.com#${number}](https://redirect.github.com/nuxt/nuxt.com/pull/${number})`;
+
+function renderPublish(publish: PublishState | null, box: (id: string, label: string) => string): string {
+  if (publish === null) return '_The published results could not be compared at this refresh._';
+  if (!publish.changed) return 'The site has the current results.';
+  const behind = publish.added.length > 0 ? `Not on the site yet: ${listed(publish.added)}.` : 'The site has older results than `main`.';
+  const own = publish.own === null ? '' : ` ${sitePull(publish.own)} is open to publish results.`;
+  // No box: the agent never publishes over someone else's change to the file.
+  if (publish.others.length > 0) {
+    return `${behind}${own} The agent can't publish while ${listed(publish.others.map(sitePull))} ${publish.others.length === 1 ? 'changes' : 'change'} \`${PUBLISHED_FILE}\` too.`;
+  }
+  return [`${behind}${own}`, '', box('run-publish-results', publish.own === null ? 'Open the pull request that publishes them now' : `Update nuxt.com#${publish.own} with the current results now`)].join('\n');
 }
 
 export interface DashboardState {
@@ -126,6 +174,8 @@ export interface DashboardState {
   registrations: Array<{ number: number; title: string; missing: Record<string, string[]> | null }>;
   /** `pnpm run prices --json`: rows that differ from the gateway catalog. null when the catalog could not be read. */
   prices: PriceCheck | null;
+  /** null when the site's results or its pull requests could not be read. */
+  publish: PublishState | null;
   /** What is running right now, or null. */
   running: string | null;
   updatedAt: Date;
@@ -170,13 +220,18 @@ export function passProgress(log: string): { started: number; finished: number; 
   return { started, finished: results.length, passed: results.filter((line) => line.startsWith('✓')).length };
 }
 
-/** What a registration still lacks, after its box label. Nothing when the refresh could not tell. */
-function registrationProgress(missing: Record<string, string[]> | null, plural: (count: number, word: string) => string): string {
-  if (missing === null) return '';
+/**
+ * A registration's box label, with what it still lacks when the refresh could
+ * tell. A complete one keeps its box: a sweep then runs no eval, but rebases
+ * the branch and exports again when main moved. GitHub renders `#<n>` with the
+ * pull request's title, so the label doesn't repeat it.
+ */
+function registrationLabel(number: number, missing: Record<string, string[]> | null, plural: (count: number, word: string) => string): string {
+  if (missing === null) return `Sweep #${number}`;
   const left = Object.entries(missing).filter(([, evals]) => evals.length > 0);
-  if (left.length === 0) return ', every eval has a result';
+  if (left.length === 0) return `#${number} has a result for every eval and can be reviewed. Check to rebase and export it again, which only runs evals that changed since this refresh`;
   const several = Object.keys(missing).length > 1;
-  return `, ${left.map(([name, evals]) =>
+  return `Sweep #${number}, ${left.map(([name, evals]) =>
     `${several ? `\`${name}\` ` : ''}${plural(evals.length, 'eval')} without a result${evals.length <= 4 ? `: ${evals.join(', ')}` : ''}`).join('; ')}`;
 }
 
@@ -188,6 +243,8 @@ export function renderDashboard(state: DashboardState): string {
   const tier1 = state.tier1.length === 0
     ? 'Every tier-1 model has a current result for every eval.'
     : [
+        'Evals that tier-1 models have not run at their current version, usually after an eval change.',
+        '',
         '| Experiment | Evals to run |',
         '|---|---|',
         ...state.tier1.map(({ name, evals, missing }) => `| \`${name}\` | ${evals}${missing.length <= 4 ? `: ${missing.join(', ')}` : ''} |`),
@@ -197,8 +254,11 @@ export function renderDashboard(state: DashboardState): string {
 
   const registrations = state.registrations.length === 0
     ? 'No registration pull request is open.'
-    // GitHub renders `#<n>` with the pull request's title, so the label doesn't repeat it.
-    : state.registrations.map(({ number, missing }) => box(`sweep-pr-${number}`, `Sweep #${number}${registrationProgress(missing, plural)}`)).join('\n');
+    : [
+        'New models the agent registered. A sweep runs every eval for the model and commits the results to its pull request.',
+        '',
+        ...state.registrations.map(({ number, missing }) => box(`sweep-pr-${number}`, registrationLabel(number, missing, plural))),
+      ].join('\n');
 
   return [
     DASHBOARD_MARKER,
@@ -212,19 +272,17 @@ export function renderDashboard(state: DashboardState): string {
     '',
     '## Tier 1',
     '',
-    'Evals that tier-1 models have not run at their current version, usually after an eval change.',
-    '',
     tier1,
     '',
     '## Registrations',
     '',
-    'New models the agent registered. A sweep runs every eval for the model and commits the results to its pull request.',
-    '',
     registrations,
     '',
-    '## Prices',
+    '## nuxt.com',
     '',
-    'Rows of `MODEL_PRICING` in `scripts/cost.ts` that differ from the AI Gateway catalog, per 1M tokens. The catalog can differ from billing, so check a row against `usage.cost` from a real call before changing it. A difference billing confirms goes in `CATALOG_MISMATCHES`.',
+    renderPublish(state.publish, box),
+    '',
+    '## Prices',
     '',
     renderPrices(state.prices, box),
     '',
@@ -232,7 +290,6 @@ export function renderDashboard(state: DashboardState): string {
     '',
     box('smoke-tier1', `Smoke test: one eval per tier-1 model (${plural(state.smokeModels, 'model')}), nothing is committed`),
     box('run-model-watch', 'Check the AI Gateway catalog for new models now'),
-    box('run-publish-results', 'Publish the results to nuxt.com now'),
     '',
     '---',
     '',

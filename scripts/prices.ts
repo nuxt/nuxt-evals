@@ -11,6 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CATALOG_MISMATCHES, MODEL_PRICING, type Pricing } from './cost.ts';
+import { TIER_1 } from './tier-one.ts';
 
 export const CATALOG_URL = 'https://ai-gateway.vercel.sh/v1/models';
 
@@ -110,7 +111,9 @@ async function main() {
   const response = await fetch(CATALOG_URL);
   if (!response.ok) throw new Error(`The gateway catalog answered ${response.status}.`);
   const { data } = await response.json() as { data: CatalogModel[] };
-  const result = priceDrift(readExperiments(), data);
+  const { drift, missing } = priceDrift(readExperiments(), data);
+  // Tier 2 is never rerun, so a retired model there needs nothing.
+  const result = { drift, missing: missing.filter((name) => TIER_1.has(name)) };
 
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(result));
@@ -126,7 +129,7 @@ async function main() {
         `| \`${name}\` | \`${model}\` | ${fields.map(({ field, ours }) => `${field} ${ours}`).join(', ')} | ${fields.map(({ field, catalog }) => `${field} ${catalog}`).join(', ')} |`),
     ].join('\n'));
   }
-  if (result.missing.length > 0) console.log(`\nNot in the catalog: ${result.missing.join(', ')}`);
+  if (result.missing.length > 0) console.log(`\nTier-1 models not in the catalog: ${result.missing.join(', ')}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) await main();
