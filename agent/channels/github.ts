@@ -1,5 +1,5 @@
-import { defaultGitHubAuth, githubChannel } from 'eve/channels/github';
-import { actionsInComment, bodyBefore, type BodyEdit, DASHBOARD_MARKER, dashboardRequest, newlyChecked } from '../lib/dashboard';
+import { defaultGitHubAuth, githubChannel, type GitHubInboundContext } from 'eve/channels/github';
+import { actionsInComment, bodyBefore, type BodyEdit, DASHBOARD_MARKER, type DashboardAction, dashboardRequest, newlyChecked, NO_REPLY, reportPullRequest } from '../lib/dashboard';
 import { BOT_NAME, credentials, githubApi, MAINTAINER_GITHUB_ID, REPOSITORY } from '../lib/github';
 
 const EDITS_QUERY = 'query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { issue(number: $number) { userContentEdits(first: 20, after: $after) { nodes { diff editedAt } pageInfo { hasNextPage endCursor } } } } }';
@@ -9,6 +9,20 @@ const EDIT_PAGES = 5;
 type EditsPage = { data?: { repository?: { issue?: { userContentEdits?: { nodes?: Array<BodyEdit | null>; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } } } } } };
 
 const MENTION = new RegExp(`(^|\\s)@${BOT_NAME}\\b`, 'i');
+
+/** The auth attribute that carries where a turn reports, so the channel decides it and not the model. */
+const REPORT_ON = 'report_pull_request';
+
+/** A turn that runs dashboard actions, from a checked box or a comment. */
+function dashboardTurn(ctx: GitHubInboundContext, actions: readonly DashboardAction[], issueNumber: number) {
+  const auth = defaultGitHubAuth(ctx);
+  const pullRequest = reportPullRequest(actions);
+  return {
+    auth: pullRequest === null ? auth : { ...auth, attributes: { ...auth.attributes, [REPORT_ON]: String(pullRequest) } },
+    title: `Dashboard: ${actions.map(({ id }) => id).join(', ')}`,
+    context: [dashboardRequest(actions, issueNumber)],
+  };
+}
 
 /**
  * The maintainer runs the agent from the Evals Dashboard issue: checking a box
@@ -49,11 +63,7 @@ export default githubChannel({
     }
     const actions = newlyChecked(before, body);
     if (actions.length === 0) return null;
-    return {
-      auth: defaultGitHubAuth(ctx),
-      title: `Dashboard: ${actions.map(({ id }) => id).join(', ')}`,
-      context: [dashboardRequest(actions, issue.issueNumber)],
-    };
+    return dashboardTurn(ctx, actions, issue.issueNumber);
   },
   onComment: async (ctx, comment) => {
     if (ctx.repository.fullName.toLowerCase() !== REPOSITORY) return null;
@@ -65,14 +75,29 @@ export default githubChannel({
     const issueNumber = ctx.conversation.issueNumber;
     if (actions.length > 0 && ctx.conversation.kind === 'issue' && issueNumber !== null) {
       const issue = await githubApi<{ body: string | null }>('GET', `/repos/${REPOSITORY}/issues/${issueNumber}`);
-      if (issue.body?.includes(DASHBOARD_MARKER)) {
-        return {
-          auth: defaultGitHubAuth(ctx),
-          title: `Dashboard: ${actions.map(({ id }) => id).join(', ')}`,
-          context: [dashboardRequest(actions, issueNumber)],
-        };
-      }
+      if (issue.body?.includes(DASHBOARD_MARKER)) return dashboardTurn(ctx, actions, issueNumber);
     }
     return { auth: defaultGitHubAuth(ctx) };
+  },
+  events: {
+    // Replaces eve's handler, which posts every reply in the thread that
+    // started the turn. The sweep of a registration reports on its pull
+    // request instead, where the results are reviewed.
+    'content.completed': async ({ data }, { channel, session }) => {
+      if (data.kind !== 'text' || data.phase !== 'reply' || typeof data.value !== 'string') return;
+      const reply = data.value.trim();
+      if (reply === '' || reply === NO_REPLY) return;
+      const pullRequest = session.auth.current?.attributes[REPORT_ON];
+      if (typeof pullRequest === 'string') {
+        try {
+          await channel.github.request({ method: 'POST', path: `/repos/${REPOSITORY}/issues/${pullRequest}/comments`, body: { body: reply } });
+          return;
+        } catch (error) {
+          // The report of a paid sweep is never lost: it goes on the dashboard.
+          console.warn(`Could not report on #${pullRequest}: ${error instanceof Error ? error.message : error}`);
+        }
+      }
+      await channel.thread.post(reply);
+    },
   },
 });

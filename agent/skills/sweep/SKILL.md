@@ -14,7 +14,7 @@ When `sweep` returns a `committed` commit, push it with the GitHub tool, in exac
 git push --no-follow-tags origin HEAD:refs/heads/<pushTo>
 ```
 
-When `newPullRequest` is true, open a pull request from `<pushTo>` against `main` on `nuxt/nuxt-evals`, titled like the commit `message`, with one sentence naming what was swept and a link to the Evals Dashboard.
+When `newPullRequest` is true, open a pull request from `<pushTo>` against `main` on `nuxt/nuxt-evals`, titled like the commit `message`, with one sentence naming what was swept, a link to the Evals Dashboard, and for tier 1 the report of step 2.
 
 After a sweep of a registration pull request whose results went to its own branch (`newPullRequest` is false), set its draft state from `ready`, even when nothing was committed:
 
@@ -23,6 +23,18 @@ After a sweep of a registration pull request whose results went to its own branc
 
 When the pull request is already in that state, `gh` says so: that is fine.
 
-## 2. What to report
+## 2. Report tier 1
 
-What ran, the `board` the tool returned, the line from `promoted` when there is one, and every entry of `incomplete` with the evals it is missing. Those rows stay off the board until a later sweep completes them. When the tool threw, report what it said. Checking the box again retries it: the tool commits results an earlier call paid for without running them twice.
+In the body of the pull request you open: the `board` the tool returned in a code block, the line from `promoted` when there is one, and every entry of `incomplete` with the evals it is missing. Those rows stay off the board until a later sweep completes them. On the dashboard, reply with one line and the link. When nothing was committed, there is no pull request: name the entries of `incomplete` in that line.
+
+## 3. Report a registration
+
+Your reply is posted on the pull request that was swept, or on the dashboard when the request had other boxes. Keep it to:
+
+- One sentence with the result: the model's success, pass@1 and cost per eval, and whether the pull request is ready for review.
+- The header of `board`, the model's row and its predecessor's, in a code block. Not the whole board: it is in `agent-results.json`.
+- Every entry of `incomplete` with the evals it is missing. The model stays off the board until a later sweep completes it, so there is no row to show for it.
+- The line from `promoted` when there is one.
+- The link to the results pull request, when `newPullRequest` was true.
+
+When the tool threw, or a rebase stopped on a conflict, report what it said instead. Checking the box again retries it: the tool commits results an earlier call paid for without running them twice.

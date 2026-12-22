@@ -1,7 +1,7 @@
 /** Run with: pnpm test:agent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsInComment, bodyBefore, newlyChecked, passProgress, renderDashboard, runningLine, withRunningLine } from './dashboard.ts';
+import { actionsInComment, bodyBefore, dashboardRequest, newlyChecked, passProgress, renderDashboard, reportPullRequest, runningLine, withRunningLine } from './dashboard.ts';
 
 const state = {
   tier1: [{ name: 'gemini-4-carbon', evals: 2, missing: ['nuxt-020-fix-nuxt-module', 'nuxt-021-custom-fetch-client'] }],
@@ -121,6 +121,19 @@ test('a registration box says which evals its model has no result for', () => {
   // A pull request that adds two models names the one that is missing evals.
   assert.match(registration({ 'glm-5.4': [], 'glm-5.4-air': ['nuxt-004-error-handling'] }),
     /Sweep #88, `glm-5.4-air` 1 eval without a result: nuxt-004-error-handling `sweep-pr-88`/);
+});
+
+test('only the sweep of one registration reports on its pull request', () => {
+  const target = (text: string) => reportPullRequest(actionsInComment(text));
+  assert.equal(target('sweep-pr-120'), 120);
+  assert.equal(target('sweep-tier1'), null);
+  assert.equal(target('refresh'), null);
+  // Several boxes get one reply, so it stays on the dashboard.
+  assert.equal(target('sweep-pr-120 sweep-pr-121'), null);
+  assert.equal(target('sweep-pr-120 refresh'), null);
+  assert.equal(reportPullRequest([]), null);
+  assert.match(dashboardRequest(actionsInComment('sweep-pr-120'), 72), /posted on pull request #120\.$/);
+  assert.match(dashboardRequest(actionsInComment('sweep-tier1'), 72), /posted on the dashboard\.$/);
 });
 
 test('the refresh box rewrites the board and nothing else', () => {
