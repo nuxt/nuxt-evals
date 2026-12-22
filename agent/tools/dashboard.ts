@@ -1,6 +1,6 @@
 import { defineTool } from 'eve/tools';
 import { z } from 'zod';
-import { DASHBOARD_MARKER, DASHBOARD_TITLE, PUBLISHED_FILE, publishPulls, renderDashboard, runningLine, type DashboardState, type PriceCheck, type PublishState, type SitePull } from '../lib/dashboard';
+import { DASHBOARD_MARKER, DASHBOARD_TITLE, renderDashboard, runningLine, type DashboardState, type PriceCheck, type PublishState } from '../lib/dashboard';
 import { BASE_BRANCH, githubApi, REPOSITORY } from '../lib/github';
 import { OPEN_POLICY, run, syncBase, type Runner } from '../lib/sandbox';
 import { environment } from '../sandbox/sandbox';
@@ -62,27 +62,13 @@ export default defineTool({
   },
 });
 
-const SITE_PULLS_QUERY = 'query($after: String) { repository(owner: "nuxt", name: "nuxt.com") { pullRequests(states: OPEN, first: 100, after: $after) { nodes { number headRefName headRepository { nameWithOwner } files(first: 100) { nodes { path } } } pageInfo { hasNextPage endCursor } } } }';
-
-type SitePulls = { errors?: unknown[]; data?: { repository?: { pullRequests?: { nodes: SitePull[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } } };
-
 /** Compares the site's results with main's, the way the publish-results skill does. */
 async function publishState(sandbox: Runner): Promise<PublishState> {
   const published = '/tmp/published-results.json';
-  await run(sandbox, `curl -fsSL https://raw.githubusercontent.com/nuxt/nuxt.com/main/${PUBLISHED_FILE} -o ${published}`);
+  await run(sandbox, `curl -fsSL https://raw.githubusercontent.com/nuxt/nuxt.com/main/public/agent-results.json -o ${published}`);
   const { changed, added } = JSON.parse(await run(sandbox, `node scripts/results-diff.mjs ${published} agent-results.json`)) as { changed: boolean; added: string[] };
-  if (!changed) return { changed, added, own: null, others: [] };
-  const pulls: SitePull[] = [];
-  let after: string | null = null;
-  do {
-    const result: SitePulls = await githubApi<SitePulls>('POST', '/graphql', { query: SITE_PULLS_QUERY, variables: { after } });
-    const page = result.data?.repository?.pullRequests;
-    // GraphQL answers 200 with errors. A partial list could hide who else is publishing.
-    if (!page || result.errors) throw new Error('Could not list the pull requests of nuxt/nuxt.com.');
-    pulls.push(...page.nodes);
-    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-  } while (after);
-  return { changed, added, ...publishPulls(pulls) };
+  const [pull] = changed ? await githubApi<Pull[]>('GET', '/repos/nuxt/nuxt.com/pulls?state=open&head=nuxt:agent/evals-results') : [];
+  return { changed, added, pullRequest: pull?.number ?? null };
 }
 
 /**

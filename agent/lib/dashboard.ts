@@ -116,50 +116,26 @@ function renderPrices(prices: PriceCheck | null, box: (id: string, label: string
   return lines.join('\n');
 }
 
-/** Where the agent publishes: one file, from one branch. */
-export const PUBLISHED_FILE = 'public/agent-results.json';
-const PUBLISH_BRANCH = 'agent/evals-results';
-
-/** An open pull request on nuxt/nuxt.com. */
-export interface SitePull { number: number; headRefName: string; headRepository: { nameWithOwner: string } | null; files: { nodes: Array<{ path: string } | null> | null } | null }
-
-/**
- * The open pull requests that change the published file: the agent's own, and
- * anyone else's. The publish-results skill stops when there is one of those.
- */
-export function publishPulls(pulls: readonly SitePull[]): { own: number | null; others: number[] } {
-  const isOwn = (pull: SitePull) => pull.headRefName === PUBLISH_BRANCH && pull.headRepository?.nameWithOwner === 'nuxt/nuxt.com';
-  return {
-    own: pulls.find(isOwn)?.number ?? null,
-    others: pulls.filter((pull) => !isOwn(pull) && pull.files?.nodes?.some((file) => file?.path === PUBLISHED_FILE)).map(({ number }) => number),
-  };
-}
-
-/** How nuxt.com's results compare with main's: `scripts/results-diff.mjs`, and who is publishing. */
+/** How nuxt.com's results compare with main's, from `scripts/results-diff.mjs`. */
 export interface PublishState {
   changed: boolean;
   /** Models the site doesn't have yet, as `results-diff.mjs` names them. */
   added: string[];
-  own: number | null;
-  others: number[];
+  /** The agent's own open pull request that publishes results. Anyone else's is ignored. */
+  pullRequest: number | null;
 }
 
 /** `a`, `a and b`, `a, b and c`. */
 const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items.join('');
 
-/** Through redirect.github.com, like Renovate: a direct link leaves a mention on the other pull request. */
-const sitePull = (number: number) => `[nuxt.com#${number}](https://redirect.github.com/nuxt/nuxt.com/pull/${number})`;
-
 function renderPublish(publish: PublishState | null, box: (id: string, label: string) => string): string {
   if (publish === null) return '_The published results could not be compared at this refresh._';
   if (!publish.changed) return 'The site has the current results.';
   const behind = publish.added.length > 0 ? `Not on the site yet: ${listed(publish.added)}.` : 'The site has older results than `main`.';
-  const own = publish.own === null ? '' : ` ${sitePull(publish.own)} is open to publish results.`;
-  // No box: the agent never publishes over someone else's change to the file.
-  if (publish.others.length > 0) {
-    return `${behind}${own} The agent can't publish while ${listed(publish.others.map(sitePull))} ${publish.others.length === 1 ? 'changes' : 'change'} \`${PUBLISHED_FILE}\` too.`;
-  }
-  return [`${behind}${own}`, '', box('run-publish-results', publish.own === null ? 'Open the pull request that publishes them now' : `Update nuxt.com#${publish.own} with the current results now`)].join('\n');
+  if (publish.pullRequest === null) return [behind, '', box('run-publish-results', 'Open the pull request that publishes them now')].join('\n');
+  // Through redirect.github.com, like Renovate: a direct link leaves a mention on the other pull request.
+  const link = `[nuxt.com#${publish.pullRequest}](https://redirect.github.com/nuxt/nuxt.com/pull/${publish.pullRequest})`;
+  return [`${behind} ${link} is open to publish results.`, '', box('run-publish-results', `Update nuxt.com#${publish.pullRequest} with the current results now`)].join('\n');
 }
 
 export interface DashboardState {
@@ -174,7 +150,7 @@ export interface DashboardState {
   registrations: Array<{ number: number; title: string; missing: Record<string, string[]> | null }>;
   /** `pnpm run prices --json`: rows that differ from the gateway catalog. null when the catalog could not be read. */
   prices: PriceCheck | null;
-  /** null when the site's results or its pull requests could not be read. */
+  /** null when the site's results or the agent's pull request could not be read. */
   publish: PublishState | null;
   /** What is running right now, or null. */
   running: string | null;
