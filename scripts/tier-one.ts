@@ -7,7 +7,6 @@
 export const TIER_ONE_EXPERIMENTS = [
   'claude-fable-5.2',
   'claude-opus-5.6',
-  'claude-sonnet-5.5', // Until claude-sonnet-5.6 has a complete run.
   'claude-sonnet-5.6',
   'deepseek-v4-pro',
   'gemini-4-carbon',
