@@ -1,0 +1,4 @@
+{
+  "failureType": "model",
+  "failureReason": "The model generated code that secures the session (encrypts cookies, enforces expiry), but used h3's low-level session functions directly instead of Nuxt's auto-imported helpers from `nuxt/server`. Additionally, the cookie is set with `expires` date instead of `Max-Age` header as required by the test. The implementation is functionally correct but violates the specified Nuxt best practices."
+}

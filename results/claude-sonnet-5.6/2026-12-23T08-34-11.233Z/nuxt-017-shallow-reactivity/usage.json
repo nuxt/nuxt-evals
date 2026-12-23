@@ -1,0 +1,10 @@
+{
+  "runs": [
+    {
+      "input": 12,
+      "output": 1619,
+      "cacheRead": 111582,
+      "cacheWrite": 2287
+    }
+  ]
+}
