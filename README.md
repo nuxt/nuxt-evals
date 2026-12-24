@@ -113,6 +113,7 @@ npx eve dev                # run the agent locally
 | `minimax-m3` | `vercel-ai-gateway/opencode` | `vercel/minimax/minimax-m3` |
 | `minimax-m4` | `vercel-ai-gateway/opencode` | `vercel/minimax/minimax-m4` |
 | `muse-spark-open` | `vercel-ai-gateway/opencode` | `vercel/meta/muse-spark-open` |
+| `qwen4-max` | `vercel-ai-gateway/opencode` | `vercel/alibaba/qwen4-max` |
 
 ## Eval structure
 
