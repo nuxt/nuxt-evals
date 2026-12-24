@@ -143,6 +143,7 @@ const MODEL_NAMES: Record<string, string> = {
   'minimax-m3': 'MiniMax M3',
   'minimax-m4': 'MiniMax M4',
   'muse-spark-open': 'Muse Spark Open',
+  'qwen4-max': 'Qwen 4 Max',
 };
 
 const HARNESS_NAMES: Record<string, string> = {

@@ -18,6 +18,7 @@ export const TIER_ONE_EXPERIMENTS = [
   'kimi-k3.1-pro',
   'minimax-m4',
   'muse-spark-open',
+  'qwen4-max',
 ] as const;
 
 
