@@ -101,6 +101,7 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   'minimax-m2.7': { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0.375 },
   'minimax-m3': { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0 },
   'minimax-m4': { input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite: 0 },
+  'qwen4-max': { input: 1.5, output: 4.5, cacheRead: 0.075, cacheWrite: 1.875 },
 };
 
 /**
