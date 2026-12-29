@@ -9,6 +9,7 @@ export const TIER_ONE_EXPERIMENTS = [
   'claude-opus-5.6',
   'claude-sonnet-5.6',
   'deepseek-v4-pro',
+  'ergo-1.0',
   'gemini-4-carbon',
   'gemini-4-neon',
   'glm-5.4',

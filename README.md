@@ -88,6 +88,7 @@ npx eve dev                # run the agent locally
 | `cursor-composer-2.0` | `cursor` | `composer-2` |
 | `cursor-composer-2.5` | `cursor` | `composer-2.5` |
 | `deepseek-v4-pro` | `vercel-ai-gateway/opencode` | `vercel/deepseek/deepseek-v4-pro-0813` |
+| `ergo-1.0` | `vercel-ai-gateway/opencode` | `vercel/amazon/ergo-1.0` |
 | `gemini-3.1-pro-preview` | `vercel-ai-gateway/opencode` | `vercel/google/gemini-3.1-pro-preview` |
 | `gemini-4-argon` | `vercel-ai-gateway/opencode` | `vercel/google/gemini-4-argon` |
 | `gemini-4-carbon` | `vercel-ai-gateway/opencode` | `vercel/google/gemini-4-carbon` |
