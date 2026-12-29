@@ -118,6 +118,7 @@ const MODEL_NAMES: Record<string, string> = {
   'cursor-composer-2.0': 'Cursor Composer 2.0',
   'cursor-composer-2.5': 'Cursor Composer 2.5',
   'deepseek-v4-pro': 'DeepSeek V4 Pro',
+  'ergo-1.0': 'Ergo 1.0',
   'gemini-3.1-pro-preview': 'Gemini 3.1 Pro Preview',
   'gemini-4-argon': 'Gemini 4 Argon',
   'gemini-4-carbon': 'Gemini 4 Carbon',

@@ -63,6 +63,7 @@ export const MODEL_PRICING: Record<string, Pricing | null> = {
   // (0.66/1.98/0.066). Peak, measured via usage.cost on 2026-08-29, is used here.
   // cacheRead billed at 0.132 via gateway__price_check on 2026-12-10.
   'deepseek-v4-pro': { input: 1.32, output: 3.96, cacheRead: 0.132, cacheWrite: 0 },
+  'ergo-1.0': { input: 1, output: 3, cacheRead: 0.03, cacheWrite: 1.25 },
   'gemini-3.1-pro-preview': { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 0 },
   // Billed at this rate via gateway__price_check on 2026-12-10.
   'gemini-4-argon': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 },
